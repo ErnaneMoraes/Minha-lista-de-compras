@@ -658,7 +658,7 @@ export default function ItemFormModal({
                 <View
                   style={[
                     ModalStyle.modalInputContainer,
-                    { flex: 1, marginRight: 10 },
+                    { flex: 1, minWidth: 0, marginRight: 10 },
                   ]}
                 >
                   <Text
@@ -673,7 +673,7 @@ export default function ItemFormModal({
                     Preço (R$) *
                   </Text>
                   <TextInput
-                    style={[globalStyles.input, inputThemeStyle]}
+                    style={[globalStyles.input, inputThemeStyle, { minWidth: 0 }]}
                     placeholder="R$ 0,00"
                     placeholderTextColor={colors.textMuted}
                     keyboardType="numeric"
@@ -682,7 +682,12 @@ export default function ItemFormModal({
                   />
                 </View>
 
-                <View style={[ModalStyle.modalInputContainer, { flex: 1.1 }]}>
+                <View
+                  style={[
+                    ModalStyle.modalInputContainer,
+                    { flex: 1, minWidth: 0 },
+                  ]}
+                >
                   <Text
                     style={[
                       ModalStyle.modalLabel,
@@ -1046,20 +1051,26 @@ const localStyles = StyleSheet.create({
   qtyControlWrap: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
     height: 48,
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 5,
+    overflow: 'hidden',
   },
   qtyStepBtn: {
-    width: 34,
-    height: 36,
+    width: 32,
+    height: 32,
+    flexShrink: 0,
     borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
   },
   qtyInput: {
     flex: 1,
+    minWidth: 0,
+    width: '100%',
     height: '100%',
     textAlign: 'center',
     fontSize: 16,
