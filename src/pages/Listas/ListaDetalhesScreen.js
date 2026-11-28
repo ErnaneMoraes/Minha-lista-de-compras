@@ -23,6 +23,7 @@ import TagPhotoPreviewModal from '../../../components/modals/ShoppingModals/TagP
 import * as ImagePicker from 'expo-image-picker';
 import * as LegacyFileSystem from 'expo-file-system/legacy';
 import CameraCaptureModal from '../../../components/modals/ShoppingModals/CameraCaptureModal';
+import WebCameraCaptureModal from '../../../components/modals/ShoppingModals/WebCameraCaptureModal';
 import NativeOcrBridge from '../../../components/common/NativeOcrBridge';
 import { recognizeShelfLabel } from '../../services/labelOcr';
 import { identificarProdutoDaEtiqueta } from '../../services/productLookupService';
@@ -662,26 +663,6 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     setIsItemModalVisible(true);
   };
 
-  const handleOpenWebCamera = () => {
-    if (typeof document === 'undefined') return;
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.setAttribute('capture', 'environment');
-    input.onchange = () => {
-      const file = input.files && input.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === 'string') {
-          processLabelImage({ uri: reader.result });
-        }
-      };
-      reader.readAsDataURL(file);
-    };
-    input.click();
-  };
-
   const handleCameraPress = async (reminderTemplate = null) => {
     if (list?.completed) return;
     pendingReminderForCameraRef.current =
@@ -692,12 +673,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     setPendingPriceChoice(null);
     setOcrHint('');
 
-    if (Platform.OS === 'web') {
-      handleOpenWebCamera();
-      return;
-    }
-
-    // Abre a câmera nativa embutida (expo-camera) com leitor de código de barras EAN-13/EAN-8 simultâneo
+    // Abre a câmera embutida (WebCameraCaptureModal na Web; expo-camera no Android/iOS)
     setCameraInitialPhoto(null);
     setIsCameraModalVisible(true);
   };
@@ -1317,16 +1293,28 @@ export default function ListaDetalhesScreen({ route, navigation }) {
         </View>
       </TouchableOpacity>
 
-      <CameraCaptureModal
-        visible={isCameraModalVisible}
-        initialPhoto={cameraInitialPhoto}
-        onClose={() => {
-          setIsCameraModalVisible(false);
-          setCameraInitialPhoto(null);
-          pendingReminderForCameraRef.current = null;
-        }}
-        onConfirmImage={handleCameraConfirmed}
-      />
+      {Platform.OS === 'web' ? (
+        <WebCameraCaptureModal
+          visible={isCameraModalVisible}
+          onClose={() => {
+            setIsCameraModalVisible(false);
+            setCameraInitialPhoto(null);
+            pendingReminderForCameraRef.current = null;
+          }}
+          onConfirmImage={handleCameraConfirmed}
+        />
+      ) : (
+        <CameraCaptureModal
+          visible={isCameraModalVisible}
+          initialPhoto={cameraInitialPhoto}
+          onClose={() => {
+            setIsCameraModalVisible(false);
+            setCameraInitialPhoto(null);
+            pendingReminderForCameraRef.current = null;
+          }}
+          onConfirmImage={handleCameraConfirmed}
+        />
+      )}
 
       <ItemFormModal
         visible={isItemModalVisible}

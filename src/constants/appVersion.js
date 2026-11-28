@@ -1,11 +1,21 @@
-export const APP_VERSION = '1.0.10';
-export const APP_BUILD_TAG = '2026.11.28-themes-web-fix';
+export const APP_VERSION = '1.0.11';
+export const APP_BUILD_TAG = '2026.11.28-web-camera-crop';
 
 /**
  * Histórico de atualizações (mais recente no topo).
  * Para futuras versões (1.0.9, 1.1.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.0.11',
+    date: '2026-11-28',
+    title: 'Câmera Ao Vivo e Recorte Interativo na Web',
+    notes: [
+      'Novo visor de câmera Web integrado com transmissão traseira ao vivo, guia verde de enquadramento, leitura opcional de EAN-13/EAN-8 (BarcodeDetector), botão de Flash e seletor de Galeria sem abrir o fluxo nativo do Android.',
+      'Nova tela interativa de recorte pós-captura em HTML5 Canvas com alças de canto e borda arrastáveis por toque ou mouse, opções "Cancelar", "Usar Inteira" e "Recortar e Continuar" com margem superior extra (+12%) e normalização de largura para OCR.',
+      'Fluxo original da câmera e do recorte nativos no aplicativo Android preservado 100% intacto.',
+    ],
+  },
   {
     version: '1.0.10',
     date: '28/11/2026',

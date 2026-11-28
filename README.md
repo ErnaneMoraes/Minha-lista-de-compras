@@ -76,7 +76,7 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
   - **Material You Escuro** — contraparte escura tonal (`#111318` / `#1D2026`), destaque suave (`#A8C7FA`) e texto de alto contraste (`#E2E2E9`)
   - **Matrix Neon** — tema escuro de alto contraste verde fósforo com geometria reta/tech
 - **Onboarding Compacto e Revisitável:** Tela inicial de boas-vindas com cabeçalho enxuto, 4 guias práticos diretos ao ponto e bloco unificado de **Câmera e Fotos das Etiquetas** (salvamento das fotos, som da câmera e retenção automática sincronizados diretamente com `Configurações`, persistido em `@mlc_offline:onboarding_completed`), podendo ser revista a qualquer momento pelo botão **"Rever Tela de Boas-Vindas (Onboarding)"** em **Configurações > Ajuda**.
-- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.0.10`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade 100% offline e link do repositório oficial (`Sobre`).
+- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.0.11`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade 100% offline e link do repositório oficial (`Sobre`).
 - **Resiliência, Privacidade (LGPD) e Telemetria Local:** Proteção global com `<ErrorBoundary>`, logs técnicos locais anônimos em conformidade com a LGPD (com versão/build, registro de falhas e telemetria comparando preenchimento automático vs. editado manualmente, sem coleta de dados pessoais), otimização com `React.memo` e confirmações seguras via `ConfirmModal`.
 
 ---
@@ -135,8 +135,10 @@ Minha lista de compras/
 │   │   ├── NativeOcrBridge.native.js         # Bridge OCR mobile (WebView)
 │   │   └── NativeOcrBridge.web.js            # Bridge OCR web
 │   ├── modals/
+│   │   ├── WebImageCropperModal.js           # Recorte interativo HTML5 Canvas exclusivo para Web
 │   │   └── ShoppingModals/
-│   │       ├── CameraCaptureModal.js         # Recorte interativo de foto da etiqueta
+│   │       ├── CameraCaptureModal.js         # Câmera e recorte nativos do Android/iOS (intacto)
+│   │       ├── WebCameraCaptureModal.js      # Visor de câmera Web ao vivo com galeria e overlay nativo
 │   │       ├── ConfirmModal.js               # Modal padrão de confirmação
 │   │       ├── ItemFormModal.js              # Formulário de produto/lembrete com máscara BRL
 │   │       ├── ListFormModal.js              # Formulário de lista, orçamento e data
@@ -226,7 +228,7 @@ npx expo start --ios
 
 ## 🌐 Publicação Web de Testes (GitHub Pages)
 
-O projeto possui suporte à exportação Web estática (`"output": "single"` no `app.json`) com `baseUrl` dinâmico via `app.config.js` e fallbacks seguros para navegador (wrapper responsivo de `480px`, Web Speech API para ditado por voz, download direto de backups `.json`/`.zip` e avisos para recursos otimizados no Android).
+O projeto possui suporte à exportação Web estática (`"output": "single"` no `app.json`) com `baseUrl` dinâmico via `app.config.js` e paridade avançada no navegador (wrapper responsivo de `480px`, visor de câmera Web ao vivo com overlay verde, galeria e recorte interativo em HTML5 Canvas via `WebCameraCaptureModal.js` + `WebImageCropperModal.js` mantendo o fluxo Android 100% intacto, Web Speech API para ditado por voz, download direto de backups `.json`/`.zip` e avisos para recursos otimizados no Android).
 
 Para gerar o bundle Web estático e publicar manualmente na branch `gh-pages`:
 
@@ -259,7 +261,7 @@ npm run build:apk
 Ao final do processo, o arquivo estará pronto em:
 
 ```text
-builds/minha-lista-compras-v1.0.10.apk
+builds/minha-lista-compras-v1.0.11.apk
 ```
 
 > **Dica:** A pasta `builds/` e arquivos `*.apk` estão listados no `.gitignore` para evitar o versionamento acidental de binários no repositório.
