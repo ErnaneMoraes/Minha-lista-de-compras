@@ -150,6 +150,8 @@ function main() {
   }
 
   console.log('[Minha Lista de Compras] Publicando dist/ na branch gh-pages...');
+  const ghPagesCacheDir = path.join(ROOT_DIR, 'node_modules', '.cache', 'gh-pages');
+  fs.rmSync(ghPagesCacheDir, { recursive: true, force: true });
   execSync('npx gh-pages -d dist --dotfiles -m "deploy: publicar versão Web no GitHub Pages"', {
     cwd: ROOT_DIR,
     stdio: 'inherit',
