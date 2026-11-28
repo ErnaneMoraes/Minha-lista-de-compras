@@ -59,6 +59,7 @@ const Tab = createBottomTabNavigator();
 function HeaderMainTabActions() {
   const { openSettings, colors } = useAppSettings();
   const navigation = useNavigation();
+  const headerFg = colors.headerText || colors.textoPrincipal;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 4 }}>
       <TouchableOpacity
@@ -66,18 +67,14 @@ function HeaderMainTabActions() {
         style={{ paddingHorizontal: 10, paddingVertical: 8 }}
         accessibilityLabel="Abrir Galeria de Etiquetas"
       >
-        <FontAwesome6
-          name="photo-film"
-          size={18}
-          color={colors.textoPrincipal}
-        />
+        <FontAwesome6 name="photo-film" size={18} color={headerFg} />
       </TouchableOpacity>
       <TouchableOpacity
         onPress={openSettings}
         style={{ paddingHorizontal: 10, paddingVertical: 8 }}
         accessibilityLabel="Abrir Configurações"
       >
-        <FontAwesome6 name="gear" size={19} color={colors.textoPrincipal} />
+        <FontAwesome6 name="gear" size={19} color={headerFg} />
       </TouchableOpacity>
     </View>
   );
@@ -85,32 +82,36 @@ function HeaderMainTabActions() {
 
 function HeaderSettingsButton() {
   const { openSettings, colors } = useAppSettings();
+  const headerFg = colors.headerText || colors.textoPrincipal;
   return (
     <TouchableOpacity
       onPress={openSettings}
       style={{ paddingHorizontal: 14, paddingVertical: 8 }}
       accessibilityLabel="Abrir Configurações"
     >
-      <FontAwesome6 name="gear" size={19} color={colors.textoPrincipal} />
+      <FontAwesome6 name="gear" size={19} color={headerFg} />
     </TouchableOpacity>
   );
 }
 
 function HeaderTitleWithIcon({ icon, title }) {
   const { colors } = useAppSettings();
+  const headerFg = colors.headerText || colors.textoPrincipal;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <FontAwesome6
         name={icon}
         size={18}
-        color={colors.textoPrincipal}
+        color={headerFg}
         style={{ marginRight: 9 }}
       />
       <Text
         style={{
-          color: colors.textoPrincipal,
+          color: headerFg,
           fontWeight: 'bold',
           fontSize: 19,
+          lineHeight: 24,
+          includeFontPadding: false,
         }}
         numberOfLines={1}
       >
@@ -123,16 +124,16 @@ function HeaderTitleWithIcon({ icon, title }) {
 function MainTabs() {
   const { colors } = useAppSettings();
   const insets = useSafeAreaInsets();
-  const bottomPad = Math.max(7, insets.bottom);
+  const bottomPad = Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 8);
 
   return (
     <Tab.Navigator
       initialRouteName="MinhasComprasTab"
       screenOptions={{
         headerStyle: {
-          backgroundColor: colors.primary,
+          backgroundColor: colors.headerBg || colors.primary,
         },
-        headerTintColor: colors.textoPrincipal,
+        headerTintColor: colors.headerText || colors.textoPrincipal,
         headerTitleStyle: {
           fontWeight: 'bold',
           fontSize: 19,
@@ -143,13 +144,23 @@ function MainTabs() {
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.borderColor,
-          height: 54 + bottomPad,
+          minHeight: 62,
+          height: Platform.OS === 'web' ? 'auto' : undefined,
+          paddingTop: 8,
           paddingBottom: bottomPad,
-          paddingTop: 6,
+          overflow: 'visible',
+        },
+        tabBarItemStyle: {
+          paddingVertical: 2,
+          overflow: 'visible',
         },
         tabBarLabelStyle: {
-          fontSize: 12,
+          fontSize: 11.5,
+          lineHeight: 15,
           fontWeight: '700',
+          includeFontPadding: false,
+          overflow: 'visible',
+          paddingBottom: 2,
         },
       }}
     >
@@ -503,9 +514,9 @@ function RootNavigator() {
           initialRouteName="HomeTabs"
           screenOptions={{
             headerStyle: {
-              backgroundColor: colors.primary,
+              backgroundColor: colors.headerBg || colors.primary,
             },
-            headerTintColor: colors.textoPrincipal,
+            headerTintColor: colors.headerText || colors.textoPrincipal,
             headerTitleStyle: {
               fontWeight: 'bold',
               fontSize: 19,

@@ -1,9 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  isValidThemeId,
+  normalizeThemeId,
   getThemeById,
   THEME_IDS,
-  DEFAULT_CUSTOM_THEME_CONFIG,
 } from '../theme/themes';
 import {
   RETENTION_DAY_OPTIONS,
@@ -35,27 +34,11 @@ const STORAGE_KEYS = {
 };
 
 export async function loadCustomThemeConfig() {
-  try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEYS.CUSTOM_THEME);
-    if (!raw) return { ...DEFAULT_CUSTOM_THEME_CONFIG };
-    const parsed = JSON.parse(raw);
-    return {
-      ...DEFAULT_CUSTOM_THEME_CONFIG,
-      ...(parsed && typeof parsed === 'object' ? parsed : {}),
-    };
-  } catch {
-    return { ...DEFAULT_CUSTOM_THEME_CONFIG };
-  }
+  return null;
 }
 
-export async function saveCustomThemeConfig(partial) {
-  const current = await loadCustomThemeConfig();
-  const next = {
-    ...current,
-    ...(partial && typeof partial === 'object' ? partial : {}),
-  };
-  await AsyncStorage.setItem(STORAGE_KEYS.CUSTOM_THEME, JSON.stringify(next));
-  return next;
+export async function saveCustomThemeConfig() {
+  return null;
 }
 
 export async function loadOnboardingCompleted() {
@@ -79,7 +62,7 @@ export async function saveOnboardingCompleted(completed = true) {
 }
 
 export const DEFAULT_SETTINGS = {
-  themeId: THEME_IDS.LIGHT,
+  themeId: THEME_IDS.MATERIAL_YOU,
   darkMode: false,
   cameraCaptureMode: 'partial', // fixed default: partial capture
   cameraSource: 'native',
@@ -270,12 +253,14 @@ export async function loadSettings() {
     const raw = await AsyncStorage.getItem(STORAGE_KEYS.SETTINGS);
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw);
-    const resolvedThemeId = isValidThemeId(parsed?.themeId)
-      ? parsed.themeId
-      : parsed?.darkMode
-        ? THEME_IDS.DARK
-        : THEME_IDS.LIGHT;
+    const rawThemeId = parsed?.themeId;
+    const resolvedThemeId = rawThemeId
+      ? normalizeThemeId(rawThemeId)
+      : THEME_IDS.MATERIAL_YOU;
     const theme = getThemeById(resolvedThemeId);
+    const migratedFromLegacyTheme = Boolean(
+      rawThemeId && rawThemeId !== resolvedThemeId
+    );
     const rawDays = Number(parsed?.tagPhotoRetentionDays);
     const validDays = RETENTION_DAY_OPTIONS.includes(rawDays)
       ? rawDays
@@ -283,6 +268,7 @@ export async function loadSettings() {
     return {
       themeId: resolvedThemeId,
       darkMode: theme.isDark,
+      migratedFromLegacyTheme,
       cameraCaptureMode: 'partial',
       cameraSource:
         parsed?.cameraSource === 'inapp' ? 'inapp' : 'native',

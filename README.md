@@ -71,15 +71,12 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
 
 ### 7. Experiência do Usuário, Multi-Temas, Onboarding e Documentação Interna
 - **Configurações em Acordeões Recolhíveis:** Seções organizadas em acordeões (**Temas**, **Cadastro de Itens**, **Câmera e Fotos das Etiquetas**, **Backup de Dados**, **Excluir Dados** e **Suporte e Informações**) que iniciam recolhidos para navegação limpa.
-- **Sistema Multi-Temas com Geometria Adaptativa (8 temas + Personalizado):** Lista vertical com amostras bicolores e construtor completo do tema **Personalizado** (Modo Base, 12 cores principais, estilo das bordas e espessura do contorno):
-  - **Claro Padrão** e **Noturno Padrão** (cantos suaves)
-  - **AMOLED Escuro** (preto puro `#000000` com esmeralda)
-  - **Rose Quartz** (tons suaves de rosa com cantos extra-arredondados)
-  - **Azul Oceano** (azul gelo e oceano)
-  - **Material You** (minimalista, cartográfico claro `#F1F3F4`, azul `#1A73E8`, botões/filtros em pílula, cartões brancos com superfícies flutuantes e preços tabulares)
-  - **Neon Matrix** e **Cyberpunk Neon** (paletas neon de alto contraste com geometria reta/tech)
+- **Sistema de Temas Consolidado (3 Temas Oficiais):** Lista vertical com amostras bicolores e migração automática de temas legados para o padrão:
+  - **Material You** *(padrão)* — claro minimalista (`#F1F3F4`), destaque azul (`#1A73E8`), botões/filtros em pílula, cartões brancos flutuantes e preços tabulares
+  - **Material You Escuro** — contraparte escura tonal (`#111318` / `#1D2026`), destaque suave (`#A8C7FA`) e texto de alto contraste (`#E2E2E9`)
+  - **Matrix Neon** — tema escuro de alto contraste verde fósforo com geometria reta/tech
 - **Onboarding Compacto e Revisitável:** Tela inicial de boas-vindas com cabeçalho enxuto, 4 guias práticos diretos ao ponto e bloco unificado de **Câmera e Fotos das Etiquetas** (salvamento das fotos, som da câmera e retenção automática sincronizados diretamente com `Configurações`, persistido em `@mlc_offline:onboarding_completed`), podendo ser revista a qualquer momento pelo botão **"Rever Tela de Boas-Vindas (Onboarding)"** em **Configurações > Ajuda**.
-- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.0.9`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade 100% offline e link do repositório oficial (`Sobre`).
+- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.0.10`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade 100% offline e link do repositório oficial (`Sobre`).
 - **Resiliência, Privacidade (LGPD) e Telemetria Local:** Proteção global com `<ErrorBoundary>`, logs técnicos locais anônimos em conformidade com a LGPD (com versão/build, registro de falhas e telemetria comparando preenchimento automático vs. editado manualmente, sem coleta de dados pessoais), otimização com `React.memo` e confirmações seguras via `ConfirmModal`.
 
 ---
@@ -151,7 +148,7 @@ Minha lista de compras/
     ├── context/
     │   └── AppSettingsContext.js             # Contexto global de temas, geometria e sincronização de dados
     ├── theme/
-    │   └── themes.js                         # 8 temas com paletas de cores e tokens de geometria adaptativa
+    │   └── themes.js                         # 3 temas oficiais (Material You, Material You Escuro, Matrix Neon) e migração legada
     ├── pages/
     │   ├── Listas/
     │   │   ├── ListasScreen.js               # Tela inicial: listas de compras, filtros e seleção em lote
@@ -262,7 +259,7 @@ npm run build:apk
 Ao final do processo, o arquivo estará pronto em:
 
 ```text
-builds/minha-lista-compras-v1.0.8.apk
+builds/minha-lista-compras-v1.0.10.apk
 ```
 
 > **Dica:** A pasta `builds/` e arquivos `*.apk` estão listados no `.gitignore` para evitar o versionamento acidental de binários no repositório.

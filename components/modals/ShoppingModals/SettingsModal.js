@@ -21,13 +21,7 @@ import { FontAwesome6 } from '@expo/vector-icons';
 import ConfirmModal from './ConfirmModal';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
 import {
-  THEME_IDS,
   THEME_LIST,
-  CUSTOM_BASE_MODES,
-  CUSTOM_ACCENT_PALETTE,
-  CUSTOM_BORDER_STYLES,
-  CUSTOM_BORDER_THICKNESS,
-  buildCustomTheme,
 } from '../../../src/theme/themes';
 import {
   exportBackupPayload,
@@ -112,7 +106,6 @@ export default function SettingsModal({
   const {
     themeId,
     theme,
-    customThemeConfig,
     cameraSoundEnabled,
     saveTagPhotos,
     autoDeleteTagPhotos,
@@ -127,7 +120,6 @@ export default function SettingsModal({
     borderWidth,
     isSettingsVisible,
     setThemeId,
-    updateCustomThemeConfig,
     updatePhotoSettings,
     setSimplifiedItemForm,
     notifyDataRestored,
@@ -135,7 +127,6 @@ export default function SettingsModal({
   } = useAppSettings();
 
   const [expandedSection, setExpandedSection] = useState(null); // null | 'themes' | 'photos' | 'backup' | 'support'
-  const [showCustomEditor, setShowCustomEditor] = useState(false);
   const [photoStats, setPhotoStats] = useState({
     count: 0,
     totalBytes: 0,
@@ -380,7 +371,6 @@ export default function SettingsModal({
   useEffect(() => {
     if (isSettingsVisible) {
       setExpandedSection(null);
-      setShowCustomEditor(false);
       setBackupMessage(null);
       setPendingRestore(null);
       setPendingDeleteAction(null);
@@ -402,28 +392,7 @@ export default function SettingsModal({
 
   const handleSelectPresetTheme = (id) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setShowCustomEditor(false);
     setThemeId(id);
-  };
-
-  const handleSelectCustomTheme = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    if (themeId !== THEME_IDS.CUSTOM) {
-      setThemeId(THEME_IDS.CUSTOM);
-      setShowCustomEditor(true);
-    } else {
-      setShowCustomEditor((prev) => !prev);
-    }
-  };
-
-  const handleToggleCustomEditor = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    if (themeId !== THEME_IDS.CUSTOM) {
-      setThemeId(THEME_IDS.CUSTOM);
-      setShowCustomEditor(true);
-    } else {
-      setShowCustomEditor((prev) => !prev);
-    }
   };
 
   const handleRunExport = async (exportType = 'all_zip') => {
@@ -724,9 +693,6 @@ export default function SettingsModal({
       setIsBackupBusy(false);
     }
   };
-
-  const customThemePreview = buildCustomTheme(customThemeConfig);
-  const isCustomActive = themeId === THEME_IDS.CUSTOM;
 
   const isThemesExpanded = expandedSection === 'themes';
   const isItemFormExpanded = expandedSection === 'item_form';
@@ -1480,7 +1446,7 @@ export default function SettingsModal({
                     ]}
                     numberOfLines={1}
                   >
-                    Ativo: {theme?.name || 'Claro Padrão'}
+                    Ativo: {theme?.name || 'Material You'}
                   </Text>
                 </View>
                 <FontAwesome6
@@ -1579,319 +1545,6 @@ export default function SettingsModal({
                       </TouchableOpacity>
                     );
                   })}
-
-                  {/* Last Theme Option: Personalizado */}
-                  <View
-                    style={[
-                      styles.customThemeWrapper,
-                      {
-                        backgroundColor: colors.card,
-                        borderColor: isCustomActive
-                          ? colors.principal
-                          : colors.borderColor,
-                        borderWidth: isCustomActive ? 2 : borderWidth,
-                        borderRadius: customThemePreview.shape.radiusButton,
-                      },
-                    ]}
-                  >
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={handleSelectCustomTheme}
-                      style={styles.customThemeHeaderRow}
-                      accessibilityLabel="Selecionar tema Personalizado"
-                    >
-                      <View
-                        style={[
-                          styles.themePreviewCircle,
-                          {
-                            borderColor: isCustomActive
-                              ? colors.principal
-                              : colors.borderColor,
-                          },
-                        ]}
-                      >
-                        <View
-                          style={[
-                            styles.themePreviewHalf,
-                            { backgroundColor: customThemePreview.previewBg },
-                          ]}
-                        />
-                        <View
-                          style={[
-                            styles.themePreviewHalf,
-                            {
-                              backgroundColor:
-                                customThemePreview.previewPrimary,
-                            },
-                          ]}
-                        />
-                      </View>
-
-                      <View style={{ flex: 1, marginRight: 8 }}>
-                        <Text
-                          style={[
-                            styles.themeRowName,
-                            { color: colors.textoEscuro },
-                          ]}
-                          numberOfLines={2}
-                        >
-                          Personalizado
-                        </Text>
-                        <Text
-                          style={[
-                            styles.themeRowSub,
-                            { color: colors.textMuted },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {customThemePreview.subtitle}
-                        </Text>
-                      </View>
-
-                      <TouchableOpacity
-                        activeOpacity={0.8}
-                        onPress={handleToggleCustomEditor}
-                        style={[
-                          styles.editCustomBtn,
-                          {
-                            backgroundColor: colors.verdeSuave,
-                            borderRadius: Math.min(8, radiusButton),
-                          },
-                        ]}
-                        accessibilityLabel="Editar tema personalizado"
-                      >
-                        <Text
-                          style={[
-                            styles.editCustomBtnText,
-                            { color: colors.badgeText || colors.principal },
-                          ]}
-                        >
-                          {showCustomEditor ? 'Ocultar' : 'Editar tema'}
-                        </Text>
-                      </TouchableOpacity>
-                    </TouchableOpacity>
-
-                    {/* Inline Custom Theme Builder Panel */}
-                    {showCustomEditor ? (
-                      <View
-                        style={[
-                          styles.customBuilderPanel,
-                          { borderTopColor: colors.borderColor },
-                        ]}
-                      >
-                        {/* 1. Modo Base (Fundo) */}
-                        <Text
-                          style={[
-                            styles.builderLabel,
-                            { color: colors.textoEscuro },
-                          ]}
-                        >
-                          Modo Base (Fundo)
-                        </Text>
-                        <View style={styles.pillRow}>
-                          {CUSTOM_BASE_MODES.map((mode) => {
-                            const selected =
-                              customThemeConfig.baseMode === mode.id;
-                            return (
-                              <TouchableOpacity
-                                key={mode.id}
-                                activeOpacity={0.8}
-                                onPress={() =>
-                                  updateCustomThemeConfig({ baseMode: mode.id })
-                                }
-                                style={[
-                                  styles.builderPill,
-                                  {
-                                    backgroundColor: selected
-                                      ? colors.principal
-                                      : colors.surfaceMuted,
-                                    borderColor: selected
-                                      ? colors.principal
-                                      : colors.borderColor,
-                                    borderRadius: Math.min(10, radiusButton),
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.builderPillText,
-                                    {
-                                      color: selected
-                                        ? colors.textoPrincipal
-                                        : colors.textoEscuro,
-                                    },
-                                  ]}
-                                  numberOfLines={1}
-                                >
-                                  {mode.label}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-
-                        {/* 2. Cor Principal (Destaque) */}
-                        <Text
-                          style={[
-                            styles.builderLabel,
-                            { color: colors.textoEscuro, marginTop: 12 },
-                          ]}
-                        >
-                          Cor Principal (Destaque)
-                        </Text>
-                        <View style={styles.swatchGrid}>
-                          {CUSTOM_ACCENT_PALETTE.map((swatch) => {
-                            const selected =
-                              String(
-                                customThemeConfig.primaryColor || ''
-                              ).toLowerCase() === swatch.hex.toLowerCase();
-                            return (
-                              <TouchableOpacity
-                                key={swatch.id}
-                                activeOpacity={0.85}
-                                onPress={() =>
-                                  updateCustomThemeConfig({
-                                    primaryColor: swatch.hex,
-                                  })
-                                }
-                                style={[
-                                  styles.swatchOuter,
-                                  {
-                                    borderColor: selected
-                                      ? colors.textoEscuro
-                                      : 'transparent',
-                                  },
-                                ]}
-                                accessibilityLabel={`Cor principal ${swatch.label}`}
-                              >
-                                <View
-                                  style={[
-                                    styles.swatchCircle,
-                                    { backgroundColor: swatch.hex },
-                                  ]}
-                                >
-                                  {selected ? (
-                                    <FontAwesome6
-                                      name="check"
-                                      size={12}
-                                      color="#FFFFFF"
-                                    />
-                                  ) : null}
-                                </View>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-
-                        {/* 3. Estilo das Bordas (Arredondamento) */}
-                        <Text
-                          style={[
-                            styles.builderLabel,
-                            { color: colors.textoEscuro, marginTop: 12 },
-                          ]}
-                        >
-                          Estilo das Bordas (Arredondamento)
-                        </Text>
-                        <View style={styles.pillRow}>
-                          {CUSTOM_BORDER_STYLES.map((st) => {
-                            const selected =
-                              customThemeConfig.borderStyle === st.id;
-                            return (
-                              <TouchableOpacity
-                                key={st.id}
-                                activeOpacity={0.8}
-                                onPress={() =>
-                                  updateCustomThemeConfig({
-                                    borderStyle: st.id,
-                                  })
-                                }
-                                style={[
-                                  styles.builderPill,
-                                  {
-                                    backgroundColor: selected
-                                      ? colors.principal
-                                      : colors.surfaceMuted,
-                                    borderColor: selected
-                                      ? colors.principal
-                                      : colors.borderColor,
-                                    borderRadius: Math.min(10, st.radiusButton),
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.builderPillText,
-                                    {
-                                      color: selected
-                                        ? colors.textoPrincipal
-                                        : colors.textoEscuro,
-                                    },
-                                  ]}
-                                  numberOfLines={1}
-                                >
-                                  {st.label}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-
-                        {/* 4. Espessura do Contorno */}
-                        <Text
-                          style={[
-                            styles.builderLabel,
-                            { color: colors.textoEscuro, marginTop: 12 },
-                          ]}
-                        >
-                          Espessura do Contorno
-                        </Text>
-                        <View style={styles.pillRow}>
-                          {CUSTOM_BORDER_THICKNESS.map((th) => {
-                            const selected =
-                              customThemeConfig.borderThickness === th.id;
-                            return (
-                              <TouchableOpacity
-                                key={th.id}
-                                activeOpacity={0.8}
-                                onPress={() =>
-                                  updateCustomThemeConfig({
-                                    borderThickness: th.id,
-                                  })
-                                }
-                                style={[
-                                  styles.builderPill,
-                                  {
-                                    backgroundColor: selected
-                                      ? colors.principal
-                                      : colors.surfaceMuted,
-                                    borderColor: selected
-                                      ? colors.principal
-                                      : colors.borderColor,
-                                    borderWidth: th.borderWidth,
-                                    borderRadius: Math.min(10, radiusButton),
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.builderPillText,
-                                    {
-                                      color: selected
-                                        ? colors.textoPrincipal
-                                        : colors.textoEscuro,
-                                    },
-                                  ]}
-                                  numberOfLines={1}
-                                >
-                                  {th.label}
-                                </Text>
-                              </TouchableOpacity>
-                            );
-                          })}
-                        </View>
-                      </View>
-                    ) : null}
-                  </View>
                 </View>
               ) : null}
             </View>

@@ -65,13 +65,13 @@ export default function SobreScreen() {
             <View
               style={[
                 styles.logoBadge,
-                { backgroundColor: colors.primary },
+                { backgroundColor: colors.headerBg || colors.primary },
               ]}
             >
               <FontAwesome6
                 name="cart-shopping"
                 size={34}
-                color={colors.textoPrincipal}
+                color={colors.headerText || colors.textoPrincipal}
               />
             </View>
             <Text style={[styles.appName, { color: colors.textoEscuro }]}>

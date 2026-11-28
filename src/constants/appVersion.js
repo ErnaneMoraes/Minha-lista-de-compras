@@ -1,11 +1,21 @@
-export const APP_VERSION = '1.0.9';
-export const APP_BUILD_TAG = '2026.11.28-gh-pages-web';
+export const APP_VERSION = '1.0.10';
+export const APP_BUILD_TAG = '2026.11.28-themes-web-fix';
 
 /**
  * Histórico de atualizações (mais recente no topo).
  * Para futuras versões (1.0.9, 1.1.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.0.10',
+    date: '28/11/2026',
+    title: 'Navegação Web Sem Cortes e Consolidação dos 3 Temas Oficiais',
+    highlights: [
+      'Corrigido o corte inferior nos rótulos da barra de abas ("Minhas Compras", "Lembretes" e "Resumo de Gastos") em navegadores móveis usando altura mínima flexível (minHeight: 62), espaçamento superior/inferior dedicado e lineHeight: 15 com overflow visível.',
+      'Consolidado o seletor de temas para apenas 3 opções oficiais: Material You (padrão), Material You Escuro (superfícies tonais #111318 / #1D2026 e destaque #A8C7FA) e Matrix Neon.',
+      'Implementada migração automática no AsyncStorage para redirecionar qualquer tema legado removido para "Material You" sem quebrar instalações existentes.',
+    ],
+  },
   {
     version: '1.0.9',
     date: '28/11/2026',

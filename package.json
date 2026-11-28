@@ -1,6 +1,6 @@
 {
   "name": "minha-lista-de-compras",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "private": true,
   "license": "0BSD",
   "main": "index.js",

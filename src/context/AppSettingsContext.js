@@ -8,9 +8,7 @@ import React, {
 } from 'react';
 import {
   THEME_IDS,
-  DEFAULT_CUSTOM_THEME_CONFIG,
   getThemeById,
-  isValidThemeId,
   normalizeThemeId,
 } from '../theme/themes';
 import {
@@ -21,17 +19,14 @@ import {
   DEFAULT_SETTINGS,
   loadSettings,
   saveSettings,
-  loadCustomThemeConfig,
-  saveCustomThemeConfig,
   runTagPhotoRetentionCleanup,
 } from '../storage/shoppingStorage';
 
-const defaultTheme = getThemeById(THEME_IDS.LIGHT);
+const defaultTheme = getThemeById(THEME_IDS.MATERIAL_YOU);
 
 const AppSettingsContext = createContext({
-  themeId: THEME_IDS.LIGHT,
+  themeId: THEME_IDS.MATERIAL_YOU,
   theme: defaultTheme,
-  customThemeConfig: DEFAULT_CUSTOM_THEME_CONFIG,
   darkMode: false,
   cameraCaptureMode: 'partial',
   cameraSource: 'native',
@@ -44,8 +39,8 @@ const AppSettingsContext = createContext({
   shape: defaultTheme.shape,
   cardShadow: defaultTheme.cardShadow || null,
   typography: defaultTheme.typography || null,
-  isMaterialYouTheme: false,
-  isGoogleMapsTheme: false,
+  isMaterialYouTheme: true,
+  isGoogleMapsTheme: true,
   radiusCard: defaultTheme.shape.radiusCard,
   radiusButton: defaultTheme.shape.radiusButton,
   radiusInput: defaultTheme.shape.radiusInput,
@@ -53,7 +48,6 @@ const AppSettingsContext = createContext({
   isSettingsVisible: false,
   dataVersion: 0,
   setThemeId: async () => {},
-  updateCustomThemeConfig: async () => {},
   updatePhotoSettings: async () => {},
   toggleDarkMode: async () => {},
   setCameraSource: async () => {},
@@ -65,72 +59,57 @@ const AppSettingsContext = createContext({
 
 export function AppSettingsProvider({ children }) {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [customThemeConfig, setCustomThemeConfig] = useState(
-    DEFAULT_CUSTOM_THEME_CONFIG
-  );
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([loadSettings(), loadCustomThemeConfig()]).then(
-      async ([loadedSettings, loadedCustom]) => {
-        if (!mounted) return;
-        if (loadedSettings) {
-          setSettings(loadedSettings);
-          if (loadedSettings.autoDeleteTagPhotos) {
-            try {
-              const removed = await runTagPhotoRetentionCleanup(
-                loadedSettings.tagPhotoRetentionDays
-              );
-              if (mounted && removed > 0) {
-                setDataVersion((v) => v + 1);
-              }
-            } catch {
-              // ignore cleanup errors on boot
-            }
+    loadSettings().then(async (loadedSettings) => {
+      if (!mounted || !loadedSettings) return;
+      const safeThemeId = normalizeThemeId(loadedSettings.themeId);
+      const safeTheme = getThemeById(safeThemeId);
+      const { migratedFromLegacyTheme, ...cleanSettings } = loadedSettings;
+
+      setSettings({
+        ...cleanSettings,
+        themeId: safeThemeId,
+        darkMode: safeTheme.isDark,
+      });
+
+      if (migratedFromLegacyTheme) {
+        saveSettings({
+          themeId: safeThemeId,
+          darkMode: safeTheme.isDark,
+        }).catch(() => {});
+      }
+
+      if (cleanSettings.autoDeleteTagPhotos) {
+        try {
+          const removed = await runTagPhotoRetentionCleanup(
+            cleanSettings.tagPhotoRetentionDays
+          );
+          if (mounted && removed > 0) {
+            setDataVersion((v) => v + 1);
           }
-        }
-        if (loadedCustom) {
-          setCustomThemeConfig(loadedCustom);
+        } catch {
+          // ignore cleanup errors on boot
         }
       }
-    );
+    });
     return () => {
       mounted = false;
     };
   }, []);
 
-  const setThemeId = useCallback(
-    async (nextThemeId) => {
-      const normalized = normalizeThemeId(nextThemeId);
-      const safeId = isValidThemeId(normalized)
-        ? normalized
-        : THEME_IDS.LIGHT;
-      const nextTheme = getThemeById(safeId, customThemeConfig);
-      setSettings((prev) => ({
-        ...prev,
-        themeId: safeId,
-        darkMode: nextTheme.isDark,
-      }));
-      await saveSettings({ themeId: safeId, darkMode: nextTheme.isDark });
-    },
-    [customThemeConfig]
-  );
-
-  const updateCustomThemeConfig = useCallback(async (partial) => {
-    setCustomThemeConfig((prev) => ({ ...prev, ...(partial || {}) }));
-    const saved = await saveCustomThemeConfig(partial);
-    const nextTheme = getThemeById(THEME_IDS.CUSTOM, saved);
+  const setThemeId = useCallback(async (nextThemeId) => {
+    const safeId = normalizeThemeId(nextThemeId);
+    const nextTheme = getThemeById(safeId);
     setSettings((prev) => ({
       ...prev,
-      themeId: THEME_IDS.CUSTOM,
+      themeId: safeId,
       darkMode: nextTheme.isDark,
     }));
-    await saveSettings({
-      themeId: THEME_IDS.CUSTOM,
-      darkMode: nextTheme.isDark,
-    });
+    await saveSettings({ themeId: safeId, darkMode: nextTheme.isDark });
   }, []);
 
   const updatePhotoSettings = useCallback(async (partial) => {
@@ -177,7 +156,9 @@ export function AppSettingsProvider({ children }) {
     async (nextVal) => {
       const goDark =
         typeof nextVal === 'boolean' ? nextVal : !settings.darkMode;
-      const nextThemeId = goDark ? THEME_IDS.DARK : THEME_IDS.LIGHT;
+      const nextThemeId = goDark
+        ? THEME_IDS.MATERIAL_YOU_DARK
+        : THEME_IDS.MATERIAL_YOU;
       await setThemeId(nextThemeId);
     },
     [settings.darkMode, setThemeId]
@@ -197,7 +178,14 @@ export function AppSettingsProvider({ children }) {
 
   const notifyDataRestored = useCallback((restoredSettings) => {
     if (restoredSettings && typeof restoredSettings === 'object') {
-      setSettings((prev) => ({ ...prev, ...restoredSettings }));
+      const safeThemeId = normalizeThemeId(restoredSettings.themeId);
+      const safeTheme = getThemeById(safeThemeId);
+      setSettings((prev) => ({
+        ...prev,
+        ...restoredSettings,
+        themeId: safeThemeId,
+        darkMode: safeTheme.isDark,
+      }));
     }
     setDataVersion((v) => v + 1);
   }, []);
@@ -206,8 +194,8 @@ export function AppSettingsProvider({ children }) {
   const closeSettings = useCallback(() => setIsSettingsVisible(false), []);
 
   const activeTheme = useMemo(
-    () => getThemeById(settings.themeId, customThemeConfig),
-    [settings.themeId, customThemeConfig]
+    () => getThemeById(settings.themeId),
+    [settings.themeId]
   );
 
   return (
@@ -215,7 +203,6 @@ export function AppSettingsProvider({ children }) {
       value={{
         themeId: activeTheme.id,
         theme: activeTheme,
-        customThemeConfig,
         darkMode: activeTheme.isDark,
         cameraCaptureMode: 'partial',
         cameraSource: settings.cameraSource || 'native',
@@ -238,8 +225,12 @@ export function AppSettingsProvider({ children }) {
         shape: activeTheme.shape,
         cardShadow: activeTheme.cardShadow || null,
         typography: activeTheme.typography || null,
-        isMaterialYouTheme: activeTheme.id === THEME_IDS.MATERIAL_YOU,
-        isGoogleMapsTheme: activeTheme.id === THEME_IDS.MATERIAL_YOU,
+        isMaterialYouTheme:
+          activeTheme.id === THEME_IDS.MATERIAL_YOU ||
+          activeTheme.id === THEME_IDS.MATERIAL_YOU_DARK,
+        isGoogleMapsTheme:
+          activeTheme.id === THEME_IDS.MATERIAL_YOU ||
+          activeTheme.id === THEME_IDS.MATERIAL_YOU_DARK,
         radiusCard: activeTheme.shape.radiusCard,
         radiusButton: activeTheme.shape.radiusButton,
         radiusInput: activeTheme.shape.radiusInput,
@@ -247,7 +238,6 @@ export function AppSettingsProvider({ children }) {
         isSettingsVisible,
         dataVersion,
         setThemeId,
-        updateCustomThemeConfig,
         updatePhotoSettings,
         toggleDarkMode,
         setCameraSource,
