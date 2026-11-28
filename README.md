@@ -13,6 +13,7 @@ O aplicativo elimina a surpresa do valor total no caixa e dispensa cadastro, log
 - [Tecnologias Utilizadas](#-tecnologias-utilizadas)
 - [Estrutura do Projeto](#-estrutura-do-projeto)
 - [Como Executar o Projeto](#-como-executar-o-projeto)
+- [Publicação Web de Testes (GitHub Pages)](#-publicação-web-de-testes-github-pages)
 - [Geração de APK Android (Build & Download Automatizado)](#-geração-de-apk-android-build--download-automatizado)
 
 ---
@@ -78,7 +79,7 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
   - **Material You** (minimalista, cartográfico claro `#F1F3F4`, azul `#1A73E8`, botões/filtros em pílula, cartões brancos com superfícies flutuantes e preços tabulares)
   - **Neon Matrix** e **Cyberpunk Neon** (paletas neon de alto contraste com geometria reta/tech)
 - **Onboarding Compacto e Revisitável:** Tela inicial de boas-vindas com cabeçalho enxuto, 4 guias práticos diretos ao ponto e bloco unificado de **Câmera e Fotos das Etiquetas** (salvamento das fotos, som da câmera e retenção automática sincronizados diretamente com `Configurações`, persistido em `@mlc_offline:onboarding_completed`), podendo ser revista a qualquer momento pelo botão **"Rever Tela de Boas-Vindas (Onboarding)"** em **Configurações > Ajuda**.
-- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.0.8`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade 100% offline e link do repositório oficial (`Sobre`).
+- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.0.9`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade 100% offline e link do repositório oficial (`Sobre`).
 - **Resiliência, Privacidade (LGPD) e Telemetria Local:** Proteção global com `<ErrorBoundary>`, logs técnicos locais anônimos em conformidade com a LGPD (com versão/build, registro de falhas e telemetria comparando preenchimento automático vs. editado manualmente, sem coleta de dados pessoais), otimização com `React.memo` e confirmações seguras via `ConfirmModal`.
 
 ---
@@ -223,6 +224,26 @@ npx expo start --android
 # Simulador iOS (requer macOS)
 npx expo start --ios
 ```
+
+---
+
+## 🌐 Publicação Web de Testes (GitHub Pages)
+
+O projeto possui suporte à exportação Web estática (`"output": "single"` no `app.json`) com `baseUrl` dinâmico via `app.config.js` e fallbacks seguros para navegador (wrapper responsivo de `480px`, Web Speech API para ditado por voz, download direto de backups `.json`/`.zip` e avisos para recursos otimizados no Android).
+
+Para gerar o bundle Web estático e publicar manualmente na branch `gh-pages`:
+
+```bash
+npm run deploy:web
+```
+
+O script `scripts/deploy-gh-pages.js`:
+1. Detecta automaticamente o slug do repositório a partir de `git remote get-url origin`.
+2. Gera a exportação estática em `dist/` com `EXPO_PUBLIC_GITHUB_PAGES=true`.
+3. Cria `dist/.nojekyll`, copia `dist/index.html` para `dist/404.html` e prepara as fontes de ícones em `dist/fonts/`.
+4. Publica na branch `gh-pages` via `gh-pages` e exibe a URL publicada: `https://ernanemoraes.github.io/Minha-lista-de-compras/`.
+
+> **Ativação no GitHub e Deploy Automático:** Acesse **Settings > Pages** no repositório do GitHub, selecione **Deploy from a branch** e escolha a branch `gh-pages` (`/ (root)`). Além disso, o workflow `.github/workflows/deploy-pages.yml` executa o build e a publicação automaticamente a cada `push` na branch `main`.
 
 ---
 

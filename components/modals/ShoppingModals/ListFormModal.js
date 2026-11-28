@@ -7,7 +7,10 @@ import {
   TouchableOpacity,
   Platform,
 } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+const DateTimePicker =
+  Platform.OS !== 'web'
+    ? require('@react-native-community/datetimepicker').default
+    : null;
 import { FontAwesome6 } from '@expo/vector-icons';
 import ModalStyle from '../../StyleSheet/ModalStyle';
 import globalStyles from '../../StyleSheet/Styles';
@@ -264,7 +267,7 @@ export default function ListFormModal({
                     </Text>
                   </TouchableOpacity>
 
-                  {showDatePicker ? (
+                  {showDatePicker && DateTimePicker ? (
                     <View style={{ marginTop: 6 }}>
                       <DateTimePicker
                         value={selectedDate}

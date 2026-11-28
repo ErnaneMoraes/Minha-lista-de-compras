@@ -88,6 +88,21 @@ const EXPORT_OPTIONS = [
   },
 ];
 
+function triggerWebFileDownload(blob, fileName) {
+  if (typeof document === 'undefined' || typeof URL === 'undefined') {
+    throw new Error('Download de arquivo indisponível neste navegador.');
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function SettingsModal({
   onOpenHelp,
   onOpenAbout,
@@ -280,12 +295,7 @@ export default function SettingsModal({
         const blob = new Blob([new Uint8Array(byteNumbers)], {
           type: 'application/zip',
         });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName;
-        link.click();
-        URL.revokeObjectURL(url);
+        triggerWebFileDownload(blob, fileName);
         setDiagZipFeedback({
           type: 'success',
           text: `Pacote "${fileName}" baixado (${bundle.logCount} logs, ${bundle.photoCount} fotos).`,
@@ -343,12 +353,7 @@ export default function SettingsModal({
 
       if (Platform.OS === 'web') {
         const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName;
-        link.click();
-        URL.revokeObjectURL(url);
+        triggerWebFileDownload(blob, fileName);
       } else {
         const logUri = `${LegacyFileSystem.cacheDirectory}${fileName}`;
         await LegacyFileSystem.writeAsStringAsync(logUri, content, {
@@ -468,12 +473,7 @@ export default function SettingsModal({
           const blob = new Blob([new Uint8Array(byteNumbers)], {
             type: 'application/zip',
           });
-          const url = URL.createObjectURL(blob);
-          const link = document.createElement('a');
-          link.href = url;
-          link.download = fileName;
-          link.click();
-          URL.revokeObjectURL(url);
+          triggerWebFileDownload(blob, fileName);
           setBackupMessage({
             type: 'success',
             text: `Backup ${typeLabel} "${fileName}" baixado com sucesso!`,
@@ -522,12 +522,7 @@ export default function SettingsModal({
 
       if (Platform.OS === 'web') {
         const blob = new Blob([jsonString], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = fileName;
-        link.click();
-        URL.revokeObjectURL(url);
+        triggerWebFileDownload(blob, fileName);
         setBackupMessage({
           type: 'success',
           text: `Backup ${typeLabel} "${fileName}" baixado com sucesso!`,
@@ -1229,6 +1224,19 @@ export default function SettingsModal({
             </Text>
           </TouchableOpacity>
         </View>
+
+        {Platform.OS === 'web' ? (
+          <Text
+            style={{
+              fontSize: 11,
+              color: colors.textMuted,
+              marginTop: 8,
+              lineHeight: 16,
+            }}
+          >
+            Leitura rápida otimizada no app Android. Na versão Web de testes, digite o nome ou EAN manualmente.
+          </Text>
+        ) : null}
 
         {apiTestResult ? (
           <View
@@ -2077,6 +2085,36 @@ export default function SettingsModal({
                     { borderTopColor: colors.borderColor },
                   ]}
                 >
+                  {Platform.OS === 'web' ? (
+                    <View
+                      style={{
+                        backgroundColor: colors.card,
+                        borderColor: colors.borderColor,
+                        borderWidth: 1,
+                        borderRadius: Math.min(12, radiusCard),
+                        padding: 12,
+                        gap: 6,
+                      }}
+                    >
+                      <Text
+                        style={[
+                          styles.builderLabel,
+                          { color: colors.textoEscuro, marginBottom: 0 },
+                        ]}
+                      >
+                        Armazenamento local desativado na Web
+                      </Text>
+                      <Text
+                        style={[
+                          styles.switchSettingDesc,
+                          { color: colors.textMuted },
+                        ]}
+                      >
+                        Na versão Web de testes, o armazenamento de fotos em disco (tag_photos/) fica desativado. No aplicativo Android, as fotos das etiquetas são compactadas e salvas no aparelho.
+                      </Text>
+                    </View>
+                  ) : (
+                    <>
                   {/* Toggle: Salvar fotos das etiquetas */}
                   <Text
                     style={[styles.builderLabel, { color: colors.textoEscuro }]}
@@ -2403,6 +2441,8 @@ export default function SettingsModal({
                       style={{ marginLeft: 8 }}
                     />
                   </TouchableOpacity>
+                    </>
+                  )}
                 </View>
               ) : null}
             </View>

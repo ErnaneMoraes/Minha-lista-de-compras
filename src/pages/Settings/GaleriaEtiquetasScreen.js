@@ -11,6 +11,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   LayoutAnimation,
+  Platform,
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -827,14 +828,18 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
               />
             </View>
             <Text style={[styles.emptyTitle, { color: colors.textoEscuro }]}>
-              {photoEntries.length === 0
-                ? 'Nenhuma foto de etiqueta salva'
-                : 'Nenhuma foto encontrada'}
+              {Platform.OS === 'web'
+                ? 'Galeria indisponível na versão Web'
+                : photoEntries.length === 0
+                  ? 'Nenhuma foto de etiqueta salva'
+                  : 'Nenhuma foto encontrada'}
             </Text>
             <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-              {photoEntries.length === 0
-                ? 'Quando você fotografar etiquetas de preço com o salvamento ativado, elas aparecerão organizadas aqui.'
-                : 'Tente limpar a busca ou escolher outro período nos filtros.'}
+              {Platform.OS === 'web'
+                ? 'O armazenamento local de fotos das etiquetas é desativado na versão Web de testes. No aplicativo Android, as fotos capturadas ficam organizadas aqui.'
+                : photoEntries.length === 0
+                  ? 'Quando você fotografar etiquetas de preço com o salvamento ativado, elas aparecerão organizadas aqui.'
+                  : 'Tente limpar a busca ou escolher outro período nos filtros.'}
             </Text>
           </View>
         ) : (

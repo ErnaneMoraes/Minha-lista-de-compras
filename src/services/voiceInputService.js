@@ -2,7 +2,15 @@ import { NativeModules, Platform } from 'react-native';
 
 let cachedModule = undefined;
 let activeCleanup = null;
+let activeWebRecognition = null;
 let isDictationActive = false;
+
+function getWebSpeechRecognitionCtor() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') {
+    return null;
+  }
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+}
 
 function hasNativeSpeechBinding() {
   if (Platform.OS === 'web') {
@@ -74,6 +82,9 @@ export function formatTranscribedProductName(rawText) {
 }
 
 export function isVoiceInputAvailable() {
+  if (Platform.OS === 'web') {
+    return Boolean(getWebSpeechRecognitionCtor());
+  }
   const mod = getSpeechModule();
   if (!mod) return false;
   try {
@@ -120,6 +131,15 @@ function clearActiveListeners() {
 
 export function stopVoiceNameDictation() {
   if (!isDictationActive) return;
+  if (Platform.OS === 'web') {
+    try {
+      activeWebRecognition?.stop?.();
+    } catch {
+      // ignore stop errors
+    }
+    isDictationActive = false;
+    return;
+  }
   const mod = getSpeechModule();
   if (!mod) {
     isDictationActive = false;
@@ -133,9 +153,18 @@ export function stopVoiceNameDictation() {
 }
 
 export function abortVoiceNameDictation() {
-  if (!isDictationActive && !activeCleanup) return;
+  if (!isDictationActive && !activeCleanup && !activeWebRecognition) return;
   isDictationActive = false;
   clearActiveListeners();
+  if (Platform.OS === 'web') {
+    try {
+      activeWebRecognition?.abort?.();
+    } catch {
+      // ignore abort errors
+    }
+    activeWebRecognition = null;
+    return;
+  }
   const mod = getSpeechModule();
   if (!mod) return;
   try {
@@ -149,6 +178,114 @@ export function abortVoiceNameDictation() {
   }
 }
 
+function startWebSpeechDictation({
+  onStart,
+  onInterimResult,
+  onFinalResult,
+  onEnd,
+  onError,
+}) {
+  const SpeechRecognitionCtor = getWebSpeechRecognitionCtor();
+  if (!SpeechRecognitionCtor) {
+    onError?.({
+      code: 'unavailable',
+      message:
+        'O ditado por voz não é suportado neste navegador. Digite o nome do produto manualmente.',
+    });
+    return { started: false };
+  }
+
+  try {
+    if (activeWebRecognition) {
+      try {
+        activeWebRecognition.abort();
+      } catch {
+        // ignore previous session abort
+      }
+      activeWebRecognition = null;
+    }
+
+    const recognition = new SpeechRecognitionCtor();
+    recognition.lang = 'pt-BR';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
+
+    let latestTranscript = '';
+    let deliveredFinal = false;
+    let errored = false;
+
+    recognition.onstart = () => {
+      isDictationActive = true;
+      onStart?.();
+    };
+
+    recognition.onresult = (event) => {
+      const results = event?.results;
+      if (!results) return;
+      let fullText = '';
+      let hasFinal = false;
+      for (let i = 0; i < results.length; i += 1) {
+        const res = results[i];
+        const seg = res?.[0]?.transcript || '';
+        fullText += seg;
+        if (res?.isFinal) hasFinal = true;
+      }
+      const cleaned = fullText.trim();
+      if (!cleaned) return;
+      latestTranscript = cleaned;
+      if (hasFinal) {
+        deliveredFinal = true;
+        onFinalResult?.(formatTranscribedProductName(cleaned));
+      } else {
+        onInterimResult?.(cleaned);
+      }
+    };
+
+    recognition.onerror = (event) => {
+      const code = event?.error || 'unknown';
+      if (code === 'aborted') {
+        isDictationActive = false;
+        activeWebRecognition = null;
+        onEnd?.();
+        return;
+      }
+      errored = true;
+      isDictationActive = false;
+      activeWebRecognition = null;
+      onError?.({
+        code,
+        message: mapSpeechErrorToPtBr(code),
+      });
+      onEnd?.();
+    };
+
+    recognition.onend = () => {
+      if (!errored && !deliveredFinal && latestTranscript) {
+        deliveredFinal = true;
+        onFinalResult?.(formatTranscribedProductName(latestTranscript));
+      }
+      isDictationActive = false;
+      activeWebRecognition = null;
+      onEnd?.();
+    };
+
+    activeWebRecognition = recognition;
+    isDictationActive = true;
+    recognition.start();
+    return { started: true };
+  } catch {
+    isDictationActive = false;
+    activeWebRecognition = null;
+    onError?.({
+      code: 'unavailable',
+      message:
+        'Não foi possível iniciar o reconhecimento de voz neste navegador. Digite o nome do produto manualmente.',
+    });
+    return { started: false };
+  }
+}
+
 export async function startVoiceNameDictation({
   onStart,
   onInterimResult,
@@ -156,6 +293,15 @@ export async function startVoiceNameDictation({
   onEnd,
   onError,
 } = {}) {
+  if (Platform.OS === 'web') {
+    return startWebSpeechDictation({
+      onStart,
+      onInterimResult,
+      onFinalResult,
+      onEnd,
+      onError,
+    });
+  }
   const mod = getSpeechModule();
   if (!mod) {
     onError?.({

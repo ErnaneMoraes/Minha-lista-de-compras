@@ -1,11 +1,22 @@
-export const APP_VERSION = '1.0.8';
-export const APP_BUILD_TAG = '2026.11.24-simplified-onboarding';
+export const APP_VERSION = '1.0.9';
+export const APP_BUILD_TAG = '2026.11.28-gh-pages-web';
 
 /**
  * Histórico de atualizações (mais recente no topo).
  * Para futuras versões (1.0.9, 1.1.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.0.9',
+    date: '28/11/2026',
+    title: 'Exportação Web Estática e Publicação Automatizada no GitHub Pages',
+    highlights: [
+      'Adicionado suporte completo à exportação Web estática (output: "single" em app.json e baseUrl dinâmico em app.config.js) mantendo 100% de compatibilidade com o APK Android.',
+      'Layout Web responsivo centralizado com largura máxima de 480px em telas largas de desktop e largura total em celulares.',
+      'Implementados fallbacks seguros para navegador: avisos amigáveis para câmera/EAN otimizados no app Android, suporte à Web Speech API (pt-BR) no ditado por voz, download direto no navegador para backups/logs (.zip/.json/.txt) e desativação segura da galeria local em disco na Web.',
+      'Automatizada a publicação no GitHub Pages com npm run deploy:web (scripts/deploy-gh-pages.js com .nojekyll, 404.html e fontes de ícones) e workflow CI em .github/workflows/deploy-pages.yml.',
+    ],
+  },
   {
     version: '1.0.8',
     date: '24/11/2026',

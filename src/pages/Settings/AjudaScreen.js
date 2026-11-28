@@ -60,6 +60,10 @@ const HELP_SECTIONS = [
         label: 'Identificação Híbrida (GS1 Brasil) e Ícone de Origem:',
         text: 'A consulta online ocorre exclusivamente quando um código de barras comercial brasileiro válido (EAN-13 789/790 ou EAN-8) é lido pela câmera, consultando o Open Food Facts e, automaticamente em caso de itens não-alimentícios (HTTP 404), o Open Products Facts. O ícone discreto no canto inferior esquerdo da foto indica a origem: globo (API online, ~1 KB), raio (Cache Local instantâneo) ou câmera (Leitura Local 100% offline por OCR). O preço vem sempre direto da etiqueta fotografada.',
       },
+      {
+        label: 'Uso na versão Web de testes (navegador):',
+        text: 'Leitura rápida otimizada no app Android. Na versão Web de testes, digite o nome ou EAN manualmente (com suporte a ditado por voz em navegadores compatíveis e download direto de backups .json/.zip).',
+      },
     ],
   },
   {

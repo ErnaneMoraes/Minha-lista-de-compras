@@ -22,6 +22,10 @@ function rgbaToCanvas(imgObj) {
   return canvas;
 }
 
+export async function detectShelfTagCropBounds() {
+  return null;
+}
+
 export async function recognizeShelfLabel({ uri }, onProgress) {
   if (!uri || typeof document === 'undefined') {
     return { name: '', price: 0, unit: 'un', category: 'Outros', rawText: '', confidence: 0 };

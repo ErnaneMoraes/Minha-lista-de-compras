@@ -8,12 +8,11 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { File } from 'expo-file-system';
-import * as LegacyFileSystem from 'expo-file-system/legacy';
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -203,47 +202,10 @@ function MainTabs() {
   );
 }
 
-async function readExternalJsonUri(uri) {
-  let tempCopyUri = null;
-  try {
-    if (
-      Platform.OS !== 'web' &&
-      LegacyFileSystem.cacheDirectory &&
-      /^content:\/\//i.test(uri)
-    ) {
-      tempCopyUri = `${LegacyFileSystem.cacheDirectory}ext_backup_${Date.now()}.json`;
-      await LegacyFileSystem.copyAsync({ from: uri, to: tempCopyUri });
-      const text = await LegacyFileSystem.readAsStringAsync(tempCopyUri, {
-        encoding: 'utf8',
-      });
-      return text;
-    }
-  } catch {
-    // Fallback to direct read below
-  } finally {
-    if (tempCopyUri) {
-      LegacyFileSystem.deleteAsync(tempCopyUri, { idempotent: true }).catch(
-        () => {}
-      );
-    }
-  }
-
-  try {
-    return await LegacyFileSystem.readAsStringAsync(uri, { encoding: 'utf8' });
-  } catch {
-    try {
-      const file = new File(uri);
-      return await file.text();
-    } catch {
-      const resp = await fetch(uri);
-      return await resp.text();
-    }
-  }
-}
-
 function RootNavigator() {
   const { darkMode, colors, notifyDataRestored, closeSettings } =
     useAppSettings();
+  const { width: windowWidth } = useWindowDimensions();
   const navigationRef = useNavigationContainerRef();
   const [onboardingChecked, setOnboardingChecked] = useState(false);
   const [onboardingCompleted, setOnboardingCompleted] = useState(true);
@@ -479,8 +441,35 @@ function RootNavigator() {
     },
   };
 
-  if (!onboardingChecked) {
+  const wrapWebViewport = (node) => {
+    if (Platform.OS !== 'web') return node;
+    const isWideWeb = windowWidth > 500;
     return (
+      <View
+        style={[
+          appStyles.webViewportOuter,
+          { backgroundColor: isWideWeb ? colors.surfaceMuted : colors.background },
+        ]}
+      >
+        <View
+          style={[
+            appStyles.webViewportInner,
+            {
+              backgroundColor: colors.background,
+              borderColor: isWideWeb ? colors.borderColor : 'transparent',
+              borderLeftWidth: isWideWeb ? 1 : 0,
+              borderRightWidth: isWideWeb ? 1 : 0,
+            },
+          ]}
+        >
+          {node}
+        </View>
+      </View>
+    );
+  };
+
+  if (!onboardingChecked) {
+    return wrapWebViewport(
       <>
         <StatusBar style="light" />
         <View
@@ -498,7 +487,7 @@ function RootNavigator() {
   }
 
   if (!onboardingCompleted) {
-    return (
+    return wrapWebViewport(
       <>
         <StatusBar style="light" />
         <OnboardingScreen onComplete={handleCompleteOnboarding} />
@@ -506,7 +495,7 @@ function RootNavigator() {
     );
   }
 
-  return (
+  return wrapWebViewport(
     <>
       <StatusBar style="light" />
       <NavigationContainer ref={navigationRef} theme={navTheme}>
@@ -676,6 +665,17 @@ function RootNavigator() {
 }
 
 const appStyles = StyleSheet.create({
+  webViewportOuter: {
+    flex: 1,
+    width: '100%',
+    alignItems: 'center',
+  },
+  webViewportInner: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 480,
+    overflow: 'hidden',
+  },
   feedbackOverlay: {
     flex: 1,
     justifyContent: 'center',

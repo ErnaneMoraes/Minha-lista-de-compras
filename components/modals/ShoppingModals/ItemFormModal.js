@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Alert,
   Animated,
+  Platform,
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
 import ModalStyle from '../../StyleSheet/ModalStyle';
@@ -221,14 +222,21 @@ export default function ItemFormModal({
       },
       onError: ({ code, message }) => {
         setIsListeningVoice(false);
+        setVoiceFeedback(message);
         if (
           code === 'unavailable' ||
           code === 'not-allowed' ||
           code === 'service-not-allowed'
         ) {
-          Alert.alert('Ditado por Voz', message);
-        } else {
-          setVoiceFeedback(message);
+          if (
+            Platform.OS === 'web' &&
+            typeof window !== 'undefined' &&
+            typeof window.alert === 'function'
+          ) {
+            window.alert(`Ditado por Voz\n\n${message}`);
+          } else {
+            Alert.alert('Ditado por Voz', message);
+          }
         }
       },
     });

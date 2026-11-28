@@ -2,7 +2,7 @@
   "expo": {
     "name": "Minha Lista de Compras",
     "slug": "minha-lista-de-compras",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -119,7 +119,8 @@
       "name": "Minha Lista de Compras",
       "shortName": "Minha Lista",
       "description": "Aplicativo para gerenciar suas listas de compras e controlar seus gastos no supermercado.",
-      "bundler": "metro"
+      "bundler": "metro",
+      "output": "single"
     },
     "extra": {
       "eas": {

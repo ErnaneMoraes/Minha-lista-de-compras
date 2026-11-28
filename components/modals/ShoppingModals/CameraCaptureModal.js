@@ -17,7 +17,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { FontAwesome6 } from '@expo/vector-icons';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
-import { detectShelfTagCropBounds } from '../../../src/services/labelOcr.native';
+import { detectShelfTagCropBounds } from '../../../src/services/labelOcr';
 import { recordAppErrorLog } from '../../../src/services/diagnosticLogService';
 
 const BARCODE_TYPES = ['ean13', 'ean8'];
@@ -680,6 +680,13 @@ export default function CameraCaptureModal({
     setStage('camera');
   }, [resetLockedBarcode]);
 
+  const isWebCameraUnsupported =
+    Platform.OS === 'web' &&
+    (typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof window === 'undefined' ||
+      !('BarcodeDetector' in window));
+
   useEffect(() => {
     if (visible) {
       setIsProcessing(false);
@@ -691,7 +698,12 @@ export default function CameraCaptureModal({
         setupPhoto(initialPhoto, '');
       } else {
         openLiveCamera();
-        if (permission && !permission.granted && permission.canAskAgain) {
+        if (
+          !isWebCameraUnsupported &&
+          permission &&
+          !permission.granted &&
+          permission.canAskAgain
+        ) {
           requestPermission().catch(() => {});
         }
       }
@@ -702,7 +714,7 @@ export default function CameraCaptureModal({
       setCapturedBarcode('');
       resetLockedBarcode();
     }
-  }, [visible, initialPhoto]);
+  }, [visible, initialPhoto, isWebCameraUnsupported]);
 
   const handleBarcodeScanned = useCallback(({ data }) => {
     // Mantém o código já travado imutável até a foto ser capturada ou o usuário tocar em "Recomeçar"
@@ -1037,7 +1049,75 @@ export default function CameraCaptureModal({
         {/* STAGE 0: LIVE CAMERA WITH NATIVE BARCODE SCANNER (expo-camera) */}
         {stage === 'camera' ? (
           <View style={styles.cameraStage}>
-            {!permission ? (
+            {Platform.OS === 'web' && (isWebCameraUnsupported || !permission?.granted) ? (
+              <View style={styles.permissionBox}>
+                <View
+                  style={{
+                    width: '100%',
+                    maxWidth: 400,
+                    backgroundColor: colors.card,
+                    borderColor: colors.borderColor,
+                    borderWidth: 1,
+                    borderRadius: 18,
+                    padding: 22,
+                    alignItems: 'center',
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 56,
+                      height: 56,
+                      borderRadius: 16,
+                      backgroundColor: colors.verdeSuave,
+                      justifyContent: 'center',
+                      alignItems: 'center',
+                      marginBottom: 14,
+                    }}
+                  >
+                    <FontAwesome6 name="mobile-screen-button" size={26} color={colors.principal} />
+                  </View>
+                  <Text
+                    style={{
+                      color: colors.textoEscuro,
+                      fontSize: 17,
+                      fontWeight: 'bold',
+                      textAlign: 'center',
+                      marginBottom: 8,
+                    }}
+                  >
+                    Leitor de Câmera e Código de Barras
+                  </Text>
+                  <Text
+                    style={{
+                      color: colors.textMuted,
+                      fontSize: 13.5,
+                      lineHeight: 20,
+                      textAlign: 'center',
+                      marginBottom: 18,
+                    }}
+                  >
+                    Leitura rápida otimizada no app Android. Na versão Web de testes, digite o nome ou EAN manualmente.
+                  </Text>
+                  <TouchableOpacity
+                    style={[
+                      styles.permissionBtn,
+                      { backgroundColor: colors.principal },
+                    ]}
+                    onPress={onClose}
+                  >
+                    <Text style={styles.permissionBtnText}>Voltar e Digitar Manualmente</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.permissionSecondaryBtn}
+                    onPress={handlePickFromGallery}
+                  >
+                    <Text style={[styles.permissionSecondaryText, { color: colors.principal }]}>
+                      Escolher Imagem do Computador
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : !permission ? (
               <View style={styles.centered}>
                 <ActivityIndicator size="large" color="#22C55E" />
                 <Text style={styles.cameraHintText}>
