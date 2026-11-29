@@ -21,6 +21,11 @@ import {
   saveSettings,
   runTagPhotoRetentionCleanup,
 } from '../storage/shoppingStorage';
+import {
+  getSyncState,
+  subscribeSyncStatus,
+  initializeSync,
+} from '../services/syncService';
 
 const defaultTheme = getThemeById(THEME_IDS.MATERIAL_YOU);
 
@@ -47,6 +52,7 @@ const AppSettingsContext = createContext({
   borderWidth: defaultTheme.shape.borderWidth,
   isSettingsVisible: false,
   dataVersion: 0,
+  syncState: getSyncState(),
   setThemeId: async () => {},
   updatePhotoSettings: async () => {},
   toggleDarkMode: async () => {},
@@ -61,6 +67,19 @@ export function AppSettingsProvider({ children }) {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
+  const [syncState, setSyncState] = useState(() => getSyncState());
+
+  useEffect(() => {
+    const unsubSync = subscribeSyncStatus(setSyncState);
+    initializeSync({
+      onRemoteDataApplied: () => {
+        setDataVersion((v) => v + 1);
+      },
+    }).catch(() => {});
+    return () => {
+      unsubSync();
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -237,6 +256,7 @@ export function AppSettingsProvider({ children }) {
         borderWidth: activeTheme.shape.borderWidth,
         isSettingsVisible,
         dataVersion,
+        syncState,
         setThemeId,
         updatePhotoSettings,
         toggleDarkMode,

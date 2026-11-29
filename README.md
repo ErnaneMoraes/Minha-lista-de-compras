@@ -76,7 +76,8 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
   - **Material You Escuro** — contraparte escura tonal (`#111318` / `#1D2026`), destaque suave (`#A8C7FA`) e texto de alto contraste (`#E2E2E9`)
   - **Matrix Neon** — tema escuro de alto contraste verde fósforo com geometria reta/tech
 - **Onboarding Compacto e Revisitável:** Tela inicial de boas-vindas com cabeçalho enxuto, 4 guias práticos diretos ao ponto e bloco unificado de **Câmera e Fotos das Etiquetas** (salvamento das fotos, som da câmera e retenção automática sincronizados diretamente com `Configurações`, persistido em `@mlc_offline:onboarding_completed`), podendo ser revista a qualquer momento pelo botão **"Rever Tela de Boas-Vindas (Onboarding)"** em **Configurações > Ajuda**.
-- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.0.13`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade 100% offline para listas/lembretes e link do repositório oficial (`Sobre`).
+- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.1.0`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade sem cadastro (`100%` local quando não sincronizado) e link do repositório oficial (`Sobre`).
+- **Sincronizar App em Tempo Real via QR Code (sem Login):** Em **Configurações > Sincronizar App**, gere um QR Code (`mlc-sync://<room_id>`) ou escaneie com a câmera (Android e Web, incluindo leitura de imagem na galeria Web ou colagem de código) para espelhar listas, itens e lembretes em tempo real entre dispositivos (**Android ↔ Web**, **Android ↔ Android**, **Web ↔ Web**) com mesclagem segura no vínculo inicial e reenvio automático após perda de conexão.
 - **Resiliência, Privacidade (LGPD) e Telemetria Local:** Proteção global com `<ErrorBoundary>`, logs técnicos locais anônimos em conformidade com a LGPD (com versão/build, registro de falhas e telemetria comparando preenchimento automático vs. editado manualmente, sem coleta de dados pessoais), otimização com `React.memo` e confirmações seguras via `ConfirmModal`.
 
 ---
@@ -136,6 +137,7 @@ Minha lista de compras/
 │   │   └── NativeOcrBridge.web.js            # Bridge OCR web
 │   ├── modals/
 │   │   ├── WebImageCropperModal.js           # Recorte interativo HTML5 Canvas exclusivo para Web
+│   │   ├── SyncAppModal.js                   # Modal de pareamento QR Code, leitura e status Realtime
 │   │   └── ShoppingModals/
 │   │       ├── CameraCaptureModal.js         # Câmera e recorte nativos do Android/iOS (intacto)
 │   │       ├── WebCameraCaptureModal.js      # Visor de câmera Web ao vivo com galeria e overlay nativo
@@ -169,7 +171,8 @@ Minha lista de compras/
     │   ├── backupArchiveService.js           # Exportação e importação de backups compactados (.zip e .json)
     │   ├── labelParser.js                    # Extração de preço(s), nome, unidade e EAN da etiqueta
     │   ├── productLookupService.js           # Enriquecimento híbrido Open Food Facts + Open Products Facts + cache LRU
-    │   ├── supabaseClient.js                 # Cliente Supabase condicional para armazenamento das etiquetas
+    │   ├── supabaseClient.js                 # Cliente Supabase condicional para armazenamento e sincronização
+    │   ├── syncService.js                    # Espelhamento bidirecional QR Code + Supabase Realtime + fila offline
     │   ├── tagPreprocess.js                  # Pré-processamento de imagem da etiqueta
     │   ├── tagPhotoService.js                # Alias unificado para operações com fotos de etiquetas
     │   ├── tagPhotoStorage.js                # Compressão (Android/Web), Supabase Storage (`etiquetas`) e fallback local
@@ -254,6 +257,29 @@ cp .env.example .env
 ```
 3. Preencha no `.env` os valores do seu projeto Supabase (`EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`). Caso o `.env` não esteja preenchido, o app continua operando normalmente usando o armazenamento local de fallback.
 
+### Configuração da Tabela `sync_rooms` no Supabase (Sincronizar App em Tempo Real)
+Para habilitar o espelhamento em tempo real via QR Code em **Configurações > Sincronizar App**, execute o SQL abaixo no **SQL Editor** do Supabase:
+
+```sql
+create table if not exists public.sync_rooms (
+  room_id uuid primary key,
+  payload jsonb not null,
+  updated_at timestamptz not null default now(),
+  updated_by text not null
+);
+
+alter table public.sync_rooms enable row level security;
+
+create policy "Permitir acesso anon sync_rooms"
+  on public.sync_rooms
+  for all
+  to anon, authenticated
+  using (true)
+  with check (true);
+
+alter publication supabase_realtime add table public.sync_rooms;
+```
+
 ---
 
 ## 📦 Geração de APK Android (Build & Download Automatizado)
@@ -271,7 +297,7 @@ npm run build:apk
 Ao final do processo, o arquivo estará pronto em:
 
 ```text
-builds/minha-lista-compras-v1.0.13.apk
+builds/minha-lista-compras-v1.1.0.apk
 ```
 
 > **Dica:** A pasta `builds/` e arquivos `*.apk` estão listados no `.gitignore` para evitar o versionamento acidental de binários no repositório.

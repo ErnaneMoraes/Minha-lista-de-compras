@@ -33,6 +33,67 @@ const STORAGE_KEYS = {
   CUSTOM_THEME: '@mlc_offline:custom_theme',
 };
 
+const mutationListeners = new Set();
+
+export function subscribeLocalDataMutations(listener) {
+  if (typeof listener !== 'function') return () => {};
+  mutationListeners.add(listener);
+  return () => {
+    mutationListeners.delete(listener);
+  };
+}
+
+function emitLocalDataMutation() {
+  mutationListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+export async function writeSyncedSnapshotSilently({
+  shoppingLists,
+  reminders,
+  history,
+} = {}) {
+  const tasks = [];
+  if (Array.isArray(shoppingLists)) {
+    const normalizedLists = shoppingLists.map((list) => ({
+      ...list,
+      importedReminderIds: Array.isArray(list?.importedReminderIds)
+        ? list.importedReminderIds
+        : [],
+      items: Array.isArray(list?.items)
+        ? list.items.map((item) => ({
+            ...item,
+            category: normalizeCategoryName(item?.category),
+          }))
+        : [],
+    }));
+    tasks.push(
+      AsyncStorage.setItem(STORAGE_KEYS.LISTS, JSON.stringify(normalizedLists))
+    );
+  }
+  if (Array.isArray(reminders)) {
+    tasks.push(
+      AsyncStorage.setItem(
+        STORAGE_KEYS.REMINDERS,
+        JSON.stringify(normalizeIncomingRemindersData(reminders))
+      )
+    );
+  }
+  if (Array.isArray(history)) {
+    tasks.push(
+      AsyncStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(history))
+    );
+  }
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
+  }
+}
+
 export async function loadCustomThemeConfig() {
   return null;
 }
@@ -329,6 +390,7 @@ export async function loadLists() {
 
 export async function saveLists(lists) {
   await AsyncStorage.setItem(STORAGE_KEYS.LISTS, JSON.stringify(lists));
+  emitLocalDataMutation();
   return lists;
 }
 
@@ -360,6 +422,7 @@ export async function createList(nameOrPayload, maybeBudget = 0, maybeCreatedAt 
       : new Date().toISOString();
 
   const lists = await loadLists();
+  const nowIso = new Date().toISOString();
   const newList = {
     id: generateId(),
     name: trimmed,
@@ -367,6 +430,7 @@ export async function createList(nameOrPayload, maybeBudget = 0, maybeCreatedAt 
     completed: false,
     completedAt: null,
     createdAt,
+    updatedAt: nowIso,
     dataEditada: false,
     importedReminderIds: [],
     items: [],
@@ -402,6 +466,7 @@ export async function updateListDetails(listId, updates) {
       name: nextName,
       budget: nextBudget,
       createdAt: nextCreatedAt,
+      updatedAt: new Date().toISOString(),
       dataEditada: nextDataEditada,
     };
   });
@@ -417,7 +482,7 @@ export async function finalizeList(listId) {
   const completedAt = new Date().toISOString();
   const updatedLists = lists.map((list) =>
     list.id === listId
-      ? { ...list, completed: true, completedAt }
+      ? { ...list, completed: true, completedAt, updatedAt: completedAt }
       : list
   );
   await saveLists(updatedLists);
@@ -458,6 +523,7 @@ export async function finalizeList(listId) {
       STORAGE_KEYS.HISTORY,
       JSON.stringify([tripRecord, ...filteredHistory])
     );
+    emitLocalDataMutation();
   }
 
   return updatedLists.find((list) => list.id === listId) || null;
@@ -465,9 +531,10 @@ export async function finalizeList(listId) {
 
 export async function reopenList(listId) {
   const lists = await loadLists();
+  const nowIso = new Date().toISOString();
   const updated = lists.map((list) =>
     list.id === listId
-      ? { ...list, completed: false, completedAt: null }
+      ? { ...list, completed: false, completedAt: null, updatedAt: nowIso }
       : list
   );
   await saveLists(updated);
@@ -561,6 +628,7 @@ export async function addItemToList(listId, itemData) {
   const hasPhotoFields = Boolean(
     itemData?.photoFilename || itemData?.tagPhotoUrl || itemData?.tagPhotoPath
   );
+  const nowIso = new Date().toISOString();
 
   const newItem = {
     id: generateId(),
@@ -571,6 +639,7 @@ export async function addItemToList(listId, itemData) {
     price: parseDecimal(itemData?.price),
     description: desc,
     checked: Boolean(itemData?.checked),
+    updatedAt: nowIso,
     ...(hasPhotoFields
       ? {
           ...(itemData.photoFilename
@@ -585,7 +654,7 @@ export async function addItemToList(listId, itemData) {
           ...(Number(itemData.photoBytes) > 0
             ? { photoBytes: Number(itemData.photoBytes) }
             : {}),
-          photoCapturedAt: itemData.photoCapturedAt || new Date().toISOString(),
+          photoCapturedAt: itemData.photoCapturedAt || nowIso,
         }
       : {}),
   };
@@ -603,6 +672,7 @@ export async function addItemToList(listId, itemData) {
         : prevImported;
     return {
       ...list,
+      updatedAt: nowIso,
       importedReminderIds: nextImported,
       items: [newItem, ...(list.items || [])],
     };
@@ -615,11 +685,13 @@ export async function updateItemInList(listId, itemId, updates) {
   const lists = await loadLists();
   let learnedName = null;
   let learnedCat = null;
+  const nowIso = new Date().toISOString();
 
   const updated = lists.map((list) => {
     if (list.id !== listId) return list;
     return {
       ...list,
+      updatedAt: nowIso,
       items: list.items.map((item) => {
         if (item.id !== itemId) return item;
         const hasDesc = updates.description !== undefined || updates.notes !== undefined;
@@ -672,6 +744,7 @@ export async function updateItemInList(listId, itemId, updates) {
           price: updates.price !== undefined ? parseDecimal(updates.price) : item.price,
           description: nextDesc,
           checked: updates.checked !== undefined ? Boolean(updates.checked) : item.checked,
+          updatedAt: nowIso,
           ...(hasAnyPhoto
             ? {
                 ...(nextPhotoFilename
@@ -700,17 +773,19 @@ export async function updateItemInList(listId, itemId, updates) {
 
 export async function updateItemQuantity(listId, itemId, delta) {
   const lists = await loadLists();
+  const nowIso = new Date().toISOString();
   const updated = lists.map((list) => {
     if (list.id !== listId) return list;
     return {
       ...list,
+      updatedAt: nowIso,
       items: list.items.map((item) => {
         if (item.id !== itemId) return item;
         const nextQty = Math.max(
           0,
           Math.round(((Number(item.quantity) || 0) + delta) * 100) / 100
         );
-        return { ...item, quantity: nextQty };
+        return { ...item, quantity: nextQty, updatedAt: nowIso };
       }),
     };
   });
@@ -721,6 +796,7 @@ export async function updateItemQuantity(listId, itemId, delta) {
 export async function deleteItemFromList(listId, itemId) {
   const lists = await loadLists();
   let photoToDelete = null;
+  const nowIso = new Date().toISOString();
   const updated = lists.map((list) => {
     if (list.id !== listId) return list;
     const targetItem = (list.items || []).find((item) => item.id === itemId);
@@ -732,6 +808,7 @@ export async function deleteItemFromList(listId, itemId) {
     }
     return {
       ...list,
+      updatedAt: nowIso,
       items: (list.items || []).filter((item) => item.id !== itemId),
     };
   });
@@ -849,12 +926,14 @@ export async function deleteAllShoppingLists() {
     AsyncStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify([])),
     deleteAllTagPhotos(),
   ]);
+  emitLocalDataMutation();
   return { deletedLists: lists.length };
 }
 
 export async function deleteAllReminderLists() {
   const reminders = await loadReminderLists();
   await AsyncStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify([]));
+  emitLocalDataMutation();
   return { deletedReminders: reminders.length };
 }
 
@@ -866,6 +945,7 @@ export async function deleteAllAppData() {
     AsyncStorage.removeItem(LEARNED_CATEGORIES_KEY),
     deleteAllTagPhotos(),
   ]);
+  emitLocalDataMutation();
   return { cleared: true };
 }
 
@@ -964,6 +1044,7 @@ export const loadReminders = loadReminderLists;
 
 export async function saveReminderLists(lists) {
   await AsyncStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify(lists));
+  emitLocalDataMutation();
   return lists;
 }
 
@@ -973,10 +1054,12 @@ export async function createReminderList(name) {
   const trimmed = String(name || '').trim();
   if (!trimmed) return null;
   const lists = await loadReminderLists();
+  const nowIso = new Date().toISOString();
   const newList = {
     id: generateId(),
     name: trimmed,
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso,
+    updatedAt: nowIso,
     items: [],
   };
   const updated = [newList, ...lists];
@@ -988,8 +1071,11 @@ export async function renameReminderList(reminderListId, newName) {
   const trimmed = String(newName || '').trim();
   if (!trimmed) return null;
   const lists = await loadReminderLists();
+  const nowIso = new Date().toISOString();
   const updated = lists.map((list) =>
-    list.id === reminderListId ? { ...list, name: trimmed } : list
+    list.id === reminderListId
+      ? { ...list, name: trimmed, updatedAt: nowIso }
+      : list
   );
   await saveReminderLists(updated);
   return updated.find((list) => list.id === reminderListId) || null;
@@ -1020,6 +1106,7 @@ export async function addReminderListItem(
   await learnCategoryAssociation(trimmed, normalizedCat);
 
   const lists = await loadReminderLists();
+  const nowIso = new Date().toISOString();
   const newItem = {
     id: generateId(),
     name: trimmed,
@@ -1027,12 +1114,13 @@ export async function addReminderListItem(
     unit: unit || 'un',
     category: normalizedCat,
     notes: String(notes || '').trim(),
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso,
+    updatedAt: nowIso,
   };
 
   const updated = lists.map((list) =>
     list.id === reminderListId
-      ? { ...list, items: [newItem, ...(list.items || [])] }
+      ? { ...list, updatedAt: nowIso, items: [newItem, ...(list.items || [])] }
       : list
   );
   await saveReminderLists(updated);
@@ -1043,11 +1131,13 @@ export async function updateReminderListItem(reminderListId, itemId, updates) {
   const lists = await loadReminderLists();
   let learnedName = null;
   let learnedCat = null;
+  const nowIso = new Date().toISOString();
 
   const updated = lists.map((list) => {
     if (list.id !== reminderListId) return list;
     return {
       ...list,
+      updatedAt: nowIso,
       items: (list.items || []).map((item) => {
         if (item.id !== itemId) return item;
         const nextName =
@@ -1073,6 +1163,7 @@ export async function updateReminderListItem(reminderListId, itemId, updates) {
             updates.notes !== undefined || updates.description !== undefined
               ? String(updates.notes ?? updates.description ?? '').trim()
               : item.notes || '',
+          updatedAt: nowIso,
         };
       }),
     };
@@ -1097,15 +1188,17 @@ export async function updateReminderListItemQuantity(
   delta
 ) {
   const lists = await loadReminderLists();
+  const nowIso = new Date().toISOString();
   const updated = lists.map((list) => {
     if (list.id !== reminderListId) return list;
     return {
       ...list,
+      updatedAt: nowIso,
       items: (list.items || []).map((item) => {
         if (item.id !== itemId) return item;
         const current = Number(item.quantity) || 1;
         const nextQty = Math.max(1, Math.round((current + delta) * 100) / 100);
-        return { ...item, quantity: nextQty };
+        return { ...item, quantity: nextQty, updatedAt: nowIso };
       }),
     };
   });
@@ -1115,10 +1208,12 @@ export async function updateReminderListItemQuantity(
 
 export async function deleteReminderListItem(reminderListId, itemId) {
   const lists = await loadReminderLists();
+  const nowIso = new Date().toISOString();
   const updated = lists.map((list) => {
     if (list.id !== reminderListId) return list;
     return {
       ...list,
+      updatedAt: nowIso,
       items: (list.items || []).filter((item) => item.id !== itemId),
     };
   });
@@ -1403,5 +1498,6 @@ export async function importBackupPayload(raw) {
     }
   }
 
+  emitLocalDataMutation();
   return check.summary;
 }

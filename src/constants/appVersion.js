@@ -1,11 +1,21 @@
-export const APP_VERSION = '1.0.13';
-export const APP_BUILD_TAG = '2026.11.28-supabase-tag-storage';
+export const APP_VERSION = '1.1.0';
+export const APP_BUILD_TAG = '2026.11.29-qr-realtime-sync';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.0.14, 1.1.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.1.1, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.1.0',
+    date: '29/11/2026',
+    title: 'Sincronizar App em Tempo Real via QR Code (Sem Login)',
+    highlights: [
+      'Nova opção "Sincronizar App" no topo das Configurações com indicador em tempo real ("Não vinculado" ou "Sincronizado • Ativo") para espelhar listas, itens e lembretes entre Android e Web sem necessidade de cadastro ou senha.',
+      'Fluxo completo em QR Code: "Compartilhar QR Code" (com botão Copiar Código/Link) e "Ler QR Code" via câmera ao vivo no Android, câmera Web + imagem da galeria (jsQR) ou colagem manual.',
+      'Mesclagem segura por timestamps no vínculo inicial (nenhum dado local é perdido), espelhamento bidirecional debounced via Supabase Realtime (tabela sync_rooms) e fila de reenvio automático offline.',
+    ],
+  },
   {
     version: '1.0.13',
     date: '28/11/2026',

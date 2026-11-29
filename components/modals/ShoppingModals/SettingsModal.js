@@ -19,6 +19,7 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { FontAwesome6 } from '@expo/vector-icons';
 import ConfirmModal from './ConfirmModal';
+import SyncAppModal from '../SyncAppModal';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
 import {
   THEME_LIST,
@@ -119,6 +120,7 @@ export default function SettingsModal({
     radiusButton,
     borderWidth,
     isSettingsVisible,
+    syncState,
     setThemeId,
     updatePhotoSettings,
     setSimplifiedItemForm,
@@ -127,6 +129,7 @@ export default function SettingsModal({
   } = useAppSettings();
 
   const [expandedSection, setExpandedSection] = useState(null); // null | 'themes' | 'photos' | 'backup' | 'support'
+  const [isSyncModalVisible, setIsSyncModalVisible] = useState(false);
   const [photoStats, setPhotoStats] = useState({
     count: 0,
     totalBytes: 0,
@@ -1395,6 +1398,106 @@ export default function SettingsModal({
             style={styles.scrollArea}
             contentContainerStyle={styles.scrollAreaContent}
           >
+            {/* 0. DESTAQUE: SINCRONIZAR APP (QR CODE REALTIME SEM LOGIN) */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setIsSyncModalVisible(true)}
+              style={[
+                styles.accordionCard,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: syncState?.isLinked
+                    ? colors.success || colors.principal
+                    : colors.borderColor,
+                  borderRadius: radiusCard,
+                  borderWidth: syncState?.isLinked ? 1.5 : borderWidth,
+                },
+              ]}
+              accessibilityLabel="Abrir Sincronizar App"
+            >
+              <View style={styles.accordionHeader}>
+                <View
+                  style={[
+                    styles.accordionIconWrap,
+                    {
+                      backgroundColor: colors.verdeSuave,
+                      borderRadius: Math.min(12, radiusButton),
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name="arrows-rotate"
+                    size={16}
+                    color={colors.badgeText || colors.principal}
+                  />
+                </View>
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 6,
+                      marginBottom: 2,
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.accordionTitle,
+                        { color: colors.textoEscuro, marginBottom: 0 },
+                      ]}
+                    >
+                      Sincronizar App
+                    </Text>
+                    <View
+                      style={{
+                        backgroundColor: syncState?.isLinked
+                          ? colors.verdeSuave
+                          : colors.surfaceMuted,
+                        borderColor: syncState?.isLinked
+                          ? colors.success || colors.principal
+                          : colors.borderColor,
+                        borderWidth: 1,
+                        borderRadius: 999,
+                        paddingHorizontal: 8,
+                        paddingVertical: 2,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: '700',
+                          color: syncState?.isLinked
+                            ? colors.success || colors.principal
+                            : colors.textMuted,
+                        }}
+                      >
+                        {syncState?.isLinked
+                          ? syncState.status === 'offline'
+                            ? 'Sincronizado • Offline'
+                            : 'Sincronizado • Ativo'
+                          : 'Não vinculado'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text
+                    style={[
+                      styles.accordionSubtitle,
+                      { color: colors.textMuted },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    Espelhe listas entre Android e Web por QR Code
+                  </Text>
+                </View>
+                <FontAwesome6
+                  name="chevron-right"
+                  size={14}
+                  color={colors.textMuted}
+                />
+              </View>
+            </TouchableOpacity>
+
             {/* 1. ACCORDION: TEMAS */}
             <View
               style={[
@@ -3777,6 +3880,10 @@ export default function SettingsModal({
           </View>
         </View>
       </Modal>
+      <SyncAppModal
+        visible={isSyncModalVisible}
+        onClose={() => setIsSyncModalVisible(false)}
+      />
     </Modal>
   );
 }
