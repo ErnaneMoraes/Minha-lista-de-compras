@@ -601,7 +601,10 @@ export default function ListasScreen({ navigation }) {
               <TouchableOpacity
                 style={[
                   localStyles.primaryButton,
-                  { backgroundColor: colors.principal },
+                  {
+                    backgroundColor: colors.principal,
+                    borderRadius: radiusButton,
+                  },
                 ]}
                 onPress={handleOpenCreate}
               >
@@ -688,6 +691,7 @@ export default function ListasScreen({ navigation }) {
                       selectedIds.length > 0
                         ? colors.logoutRed
                         : colors.disabledBackground,
+                    borderRadius: radiusButton,
                   },
                 ]}
                 disabled={selectedIds.length === 0}
@@ -711,7 +715,11 @@ export default function ListasScreen({ navigation }) {
               <TouchableOpacity
                 style={[
                   localStyles.primaryButton,
-                  { marginTop: 0, backgroundColor: colors.principal },
+                  {
+                    marginTop: 0,
+                    backgroundColor: colors.principal,
+                    borderRadius: radiusButton,
+                  },
                 ]}
                 onPress={handleOpenCreate}
               >
@@ -863,7 +871,7 @@ const localStyles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
+    borderRadius: 999,
   },
   primaryButtonText: {
     fontSize: 15,

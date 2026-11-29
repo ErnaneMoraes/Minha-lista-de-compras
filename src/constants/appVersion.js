@@ -1,11 +1,20 @@
-export const APP_VERSION = '1.2.2';
-export const APP_BUILD_TAG = '2026.11.29-sync-devices-list-reminder-owner-fix';
+export const APP_VERSION = '1.2.3';
+export const APP_BUILD_TAG = '2026.11.29-pill-cta-and-reminder-origin-parity';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.2.3, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.2.4, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.2.3',
+    date: '29/11/2026',
+    title: 'Botão Criar Nova Lista Padronizado e Paridade nos Lembretes',
+    highlights: [
+      'Padronizado o arredondamento em pílula do botão "+ Criar Nova Lista" em Minhas Compras para ficar idêntico ao botão "+ Criar Lista de Lembretes" e ao restante do aplicativo.',
+      'Unificada a lógica de criação, sincronização e exibição dos selos de origem ("Meu lembrete" ou "Lembrete de [Nome]") nos lembretes compartilhados, seguindo exatamente o mesmo padrão de Minhas Compras.',
+    ],
+  },
   {
     version: '1.2.2',
     date: '29/11/2026',

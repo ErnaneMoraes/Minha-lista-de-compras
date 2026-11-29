@@ -412,6 +412,36 @@ export async function getLatestOpenList() {
   return openLists[0];
 }
 
+async function readCreatorIdentityFields() {
+  let [storedDeviceId, storedNickname] = await Promise.all([
+    AsyncStorage.getItem('@minha_lista_compras:sync_device_id').catch(() => null),
+    AsyncStorage.getItem('@minha_lista_compras:sync_nickname').catch(() => null),
+  ]);
+  if (!storedDeviceId || !storedDeviceId.trim()) {
+    storedDeviceId = generateId();
+    await AsyncStorage.setItem(
+      '@minha_lista_compras:sync_device_id',
+      storedDeviceId
+    ).catch(() => {});
+  }
+  const cleanId = storedDeviceId.trim();
+  const cleanNick = storedNickname ? storedNickname.trim() : '';
+  return {
+    ...(cleanId
+      ? {
+          ownerDeviceId: cleanId,
+          createdByDeviceId: cleanId,
+        }
+      : {}),
+    ...(cleanNick
+      ? {
+          ownerNickname: cleanNick,
+          createdByNickname: cleanNick,
+        }
+      : {}),
+  };
+}
+
 export async function createList(nameOrPayload, maybeBudget = 0, maybeCreatedAt = null) {
   const rawName =
     typeof nameOrPayload === 'object' ? nameOrPayload?.name : nameOrPayload;
@@ -428,17 +458,7 @@ export async function createList(nameOrPayload, maybeBudget = 0, maybeCreatedAt 
       : new Date().toISOString();
 
   const lists = await loadLists();
-  let [storedDeviceId, storedNickname] = await Promise.all([
-    AsyncStorage.getItem('@minha_lista_compras:sync_device_id').catch(() => null),
-    AsyncStorage.getItem('@minha_lista_compras:sync_nickname').catch(() => null),
-  ]);
-  if (!storedDeviceId || !storedDeviceId.trim()) {
-    storedDeviceId = generateId();
-    await AsyncStorage.setItem(
-      '@minha_lista_compras:sync_device_id',
-      storedDeviceId
-    ).catch(() => {});
-  }
+  const creatorFields = await readCreatorIdentityFields();
   const nowIso = new Date().toISOString();
   const newList = {
     id: generateId(),
@@ -450,15 +470,7 @@ export async function createList(nameOrPayload, maybeBudget = 0, maybeCreatedAt 
     updatedAt: nowIso,
     dataEditada: false,
     importedReminderIds: [],
-    ...(storedDeviceId && storedDeviceId.trim()
-      ? {
-          ownerDeviceId: storedDeviceId.trim(),
-          createdByDeviceId: storedDeviceId.trim(),
-        }
-      : {}),
-    ...(storedNickname && storedNickname.trim()
-      ? { createdByNickname: storedNickname.trim() }
-      : {}),
+    ...creatorFields,
     items: [],
   };
   const updated = [newList, ...lists];
@@ -1113,35 +1125,14 @@ export async function createReminderList(name) {
   const trimmed = String(name || '').trim();
   if (!trimmed) return null;
   const lists = await loadReminderLists();
-  let [storedDeviceId, storedNickname] = await Promise.all([
-    AsyncStorage.getItem('@minha_lista_compras:sync_device_id').catch(() => null),
-    AsyncStorage.getItem('@minha_lista_compras:sync_nickname').catch(() => null),
-  ]);
-  if (!storedDeviceId || !storedDeviceId.trim()) {
-    storedDeviceId = generateId();
-    await AsyncStorage.setItem(
-      '@minha_lista_compras:sync_device_id',
-      storedDeviceId
-    ).catch(() => {});
-  }
+  const creatorFields = await readCreatorIdentityFields();
   const nowIso = new Date().toISOString();
   const newList = {
     id: generateId(),
     name: trimmed,
     createdAt: nowIso,
     updatedAt: nowIso,
-    ...(storedDeviceId && storedDeviceId.trim()
-      ? {
-          ownerDeviceId: storedDeviceId.trim(),
-          createdByDeviceId: storedDeviceId.trim(),
-        }
-      : {}),
-    ...(storedNickname && storedNickname.trim()
-      ? {
-          ownerNickname: storedNickname.trim(),
-          createdByNickname: storedNickname.trim(),
-        }
-      : {}),
+    ...creatorFields,
     items: [],
   };
   const updated = [newList, ...lists];

@@ -2284,12 +2284,16 @@ export async function purgeSyncRoomOnFullErase() {
   updateSyncState({ deviceId: null, nickname: '' });
 }
 
-export function getListOriginInfo(list, activeSyncState) {
-  if (!activeSyncState?.isLinked || !list) return null;
+function getEntityOriginInfo(
+  entity,
+  activeSyncState,
+  { ownLabel, peerPrefix }
+) {
+  if (!activeSyncState?.isLinked || !entity) return null;
   const selfId = activeSyncState.deviceId || null;
-  const ownerId = list.ownerDeviceId || list.createdByDeviceId || null;
+  const ownerId = entity.ownerDeviceId || entity.createdByDeviceId || null;
   if (!ownerId || !selfId || ownerId === selfId) {
-    return { isOwn: true, label: 'Minha lista' };
+    return { isOwn: true, label: ownLabel };
   }
   const participants = Array.isArray(activeSyncState.participants)
     ? activeSyncState.participants
@@ -2297,27 +2301,22 @@ export function getListOriginInfo(list, activeSyncState) {
   const peerMatch = participants.find((p) => p?.deviceId === ownerId);
   const ownerName =
     peerMatch?.nickname ||
-    list.createdByNickname ||
-    list.ownerNickname ||
+    entity.createdByNickname ||
+    entity.ownerNickname ||
     'Outro aparelho';
-  return { isOwn: false, label: `Lista de ${ownerName}` };
+  return { isOwn: false, label: `${peerPrefix} ${ownerName}` };
+}
+
+export function getListOriginInfo(list, activeSyncState) {
+  return getEntityOriginInfo(list, activeSyncState, {
+    ownLabel: 'Minha lista',
+    peerPrefix: 'Lista de',
+  });
 }
 
 export function getReminderOriginInfo(reminder, activeSyncState) {
-  if (!activeSyncState?.isLinked || !reminder) return null;
-  const selfId = activeSyncState.deviceId || null;
-  const ownerId = reminder.ownerDeviceId || reminder.createdByDeviceId || null;
-  if (!ownerId || !selfId || ownerId === selfId) {
-    return { isOwn: true, label: 'Meu lembrete' };
-  }
-  const participants = Array.isArray(activeSyncState.participants)
-    ? activeSyncState.participants
-    : [];
-  const peerMatch = participants.find((p) => p?.deviceId === ownerId);
-  const ownerName =
-    peerMatch?.nickname ||
-    reminder.createdByNickname ||
-    reminder.ownerNickname ||
-    'Outro aparelho';
-  return { isOwn: false, label: `Lembrete de ${ownerName}` };
+  return getEntityOriginInfo(reminder, activeSyncState, {
+    ownLabel: 'Meu lembrete',
+    peerPrefix: 'Lembrete de',
+  });
 }
