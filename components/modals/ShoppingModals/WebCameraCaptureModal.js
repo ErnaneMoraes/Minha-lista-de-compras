@@ -53,7 +53,7 @@ export default function WebCameraCaptureModal({
   onClose,
   onConfirmImage,
 }) {
-  const { colors, typography } = useAppSettings();
+  const { colors, typography, saveTagPhotos, tagCloudConsent } = useAppSettings();
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -532,6 +532,16 @@ export default function WebCameraCaptureModal({
           )}
         </View>
 
+        {/* Aviso transparente de armazenamento em nuvem */}
+        <View style={styles.privacyStrip}>
+          <Ionicons name="shield-checkmark-outline" size={13} color="#94A3B8" />
+          <Text style={styles.privacyStripText} numberOfLines={2}>
+            {saveTagPhotos && tagCloudConsent === 'accepted'
+              ? 'Fotos salvas na nuvem (retidas no servidor mesmo após exclusão). Evite dados pessoais.'
+              : 'Modo somente leitura local — foto não enviada à nuvem.'}
+          </Text>
+        </View>
+
         {/* Barra inferior: Galeria | Obturador Circular | Flash */}
         <View style={styles.bottomBar}>
           <TouchableOpacity
@@ -815,6 +825,24 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
+  },
+  privacyStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    backgroundColor: 'rgba(15, 23, 42, 0.96)',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  privacyStripText: {
+    color: '#CBD5E1',
+    fontSize: 11,
+    lineHeight: 15,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   bottomBar: {
     flexDirection: 'row',

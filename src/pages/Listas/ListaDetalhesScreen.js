@@ -20,6 +20,7 @@ import ListFormModal from '../../../components/modals/ShoppingModals/ListFormMod
 import ConfirmModal from '../../../components/modals/ShoppingModals/ConfirmModal';
 import OcrProgressModal from '../../../components/modals/ShoppingModals/OcrProgressModal';
 import TagPhotoPreviewModal from '../../../components/modals/ShoppingModals/TagPhotoPreviewModal';
+import TagPhotoConsentModal from '../../../components/modals/TagPhotoConsentModal';
 import * as ImagePicker from 'expo-image-picker';
 import * as LegacyFileSystem from 'expo-file-system/legacy';
 import CameraCaptureModal from '../../../components/modals/ShoppingModals/CameraCaptureModal';
@@ -35,7 +36,8 @@ import {
   saveCompressedTagPhoto,
   deleteTagPhotoFile,
   getTagPhotoUri,
-} from '../../services/tagPhotoStorage';
+  updateTagPhotoAuditMetadata,
+} from '../../services/tagPhotoService';
 import { useAppSettings } from '../../context/AppSettingsContext';
 import {
   getListById,
@@ -46,6 +48,7 @@ import {
   updateItemInList,
   updateItemQuantity,
   deleteItemFromList,
+  removeTagPhotosFromItems,
   calculateListStats,
   formatCurrency,
   formatListDateLabel,
@@ -269,6 +272,8 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     radiusInput,
     borderWidth,
     saveTagPhotos,
+    tagCloudConsent,
+    setTagCloudConsent,
     openSettings,
     dataVersion,
   } = useAppSettings();
@@ -278,6 +283,8 @@ export default function ListaDetalhesScreen({ route, navigation }) {
   const [searchText, setSearchText] = useState('');
   const [banner, setBanner] = useState(null);
   const [previewPhotoItem, setPreviewPhotoItem] = useState(null);
+  const [photoToDeleteFromPreview, setPhotoToDeleteFromPreview] = useState(null);
+  const [showTagConsentModal, setShowTagConsentModal] = useState(false);
   const pendingDraftPhotoRef = useRef(null);
   const initialScanSnapshotRef = useRef(null);
 
@@ -471,14 +478,21 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     const reminderTemplate = pendingReminderForCameraRef.current;
     pendingReminderForCameraRef.current = null;
 
+    const shouldSaveCloudPhoto = Boolean(
+      saveTagPhotos && tagCloudConsent === 'accepted'
+    );
+
     const [extracted, savedPhoto] = await Promise.all([
       recognizeShelfLabel({ uri, base64 }, (prog) => {
         if (!ocrCancelledRef.current) {
           setOcrProgress(prog);
         }
       }),
-      saveTagPhotos
-        ? saveCompressedTagPhoto(uri, { listId: list?.id || listId })
+      shouldSaveCloudPhoto
+        ? saveCompressedTagPhoto(uri, {
+            listId: list?.id || listId,
+            consentAccepted: true,
+          })
         : Promise.resolve(null),
     ]);
 
@@ -700,7 +714,27 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     setPendingPriceChoice(null);
     setOcrHint('');
 
+    // Abre o modal de consentimento na primeira tentativa de foto caso ainda não escolhido
+    if (tagCloudConsent === null) {
+      setShowTagConsentModal(true);
+      return;
+    }
+
     // Abre a câmera embutida (WebCameraCaptureModal na Web; expo-camera no Android/iOS)
+    setCameraInitialPhoto(null);
+    setIsCameraModalVisible(true);
+  };
+
+  const handleAcceptTagConsent = async () => {
+    await setTagCloudConsent('accepted');
+    setShowTagConsentModal(false);
+    setCameraInitialPhoto(null);
+    setIsCameraModalVisible(true);
+  };
+
+  const handleDeclineTagConsent = async () => {
+    await setTagCloudConsent('declined');
+    setShowTagConsentModal(false);
     setCameraInitialPhoto(null);
     setIsCameraModalVisible(true);
   };
@@ -822,6 +856,14 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     }
     initialScanSnapshotRef.current = null;
     pendingDraftPhotoRef.current = null;
+    const resolvedTagPhotoPath =
+      itemData.tagPhotoPath || editingItem?.tagPhotoPath || null;
+    if (resolvedTagPhotoPath) {
+      updateTagPhotoAuditMetadata(resolvedTagPhotoPath, {
+        productName: itemData.name,
+        extractedPrice: itemData.price,
+      }).catch(() => {});
+    }
     if (updated) {
       setList(updated);
     }
@@ -886,6 +928,23 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     const updated = await deleteItemFromList(list.id, itemToDelete.id);
     if (updated) setList(updated);
     setItemToDelete(null);
+  };
+
+  const handleConfirmDeletePhotoFromPreview = async () => {
+    if (!photoToDeleteFromPreview || list?.completed) {
+      setPhotoToDeleteFromPreview(null);
+      return;
+    }
+    await removeTagPhotosFromItems([
+      {
+        photoFilename: photoToDeleteFromPreview.photoFilename || null,
+        tagPhotoPath: photoToDeleteFromPreview.tagPhotoPath || null,
+        tagPhotoUrl: photoToDeleteFromPreview.tagPhotoUrl || null,
+      },
+    ]);
+    setPhotoToDeleteFromPreview(null);
+    setPreviewPhotoItem(null);
+    await loadList();
   };
 
   // ==========================================
@@ -1381,7 +1440,31 @@ export default function ListaDetalhesScreen({ route, navigation }) {
           ) || 0
         }
         capturedAt={previewPhotoItem?.photoCapturedAt || list.createdAt}
+        onDelete={
+          !list.completed && previewPhotoItem
+            ? () => setPhotoToDeleteFromPreview(previewPhotoItem)
+            : null
+        }
         onClose={() => setPreviewPhotoItem(null)}
+      />
+
+      <TagPhotoConsentModal
+        visible={showTagConsentModal}
+        onAccept={handleAcceptTagConsent}
+        onDecline={handleDeclineTagConsent}
+        onClose={() => {
+          setShowTagConsentModal(false);
+          pendingReminderForCameraRef.current = null;
+        }}
+      />
+
+      <ConfirmModal
+        visible={Boolean(photoToDeleteFromPreview)}
+        title="Remover Foto da Etiqueta"
+        message="Deseja remover a foto desta etiqueta da sua lista e da Galeria de Etiquetas?"
+        confirmLabel="Remover"
+        onCancel={() => setPhotoToDeleteFromPreview(null)}
+        onConfirm={handleConfirmDeletePhotoFromPreview}
       />
 
       <ListFormModal

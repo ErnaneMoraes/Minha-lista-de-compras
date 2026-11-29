@@ -129,6 +129,7 @@ export const DEFAULT_SETTINGS = {
   cameraSource: 'native',
   cameraSoundEnabled: true,
   saveTagPhotos: true,
+  tagCloudConsent: null, // 'accepted' | 'declined' | null
   autoDeleteTagPhotos: false,
   tagPhotoRetentionDays: DEFAULT_RETENTION_DAYS,
   simplifiedItemForm: true,
@@ -341,6 +342,11 @@ export async function loadSettings() {
         parsed?.saveTagPhotos !== undefined
           ? Boolean(parsed.saveTagPhotos)
           : DEFAULT_SETTINGS.saveTagPhotos,
+      tagCloudConsent:
+        parsed?.tagCloudConsent === 'accepted' ||
+        parsed?.tagCloudConsent === 'declined'
+          ? parsed.tagCloudConsent
+          : null,
       autoDeleteTagPhotos: Boolean(parsed?.autoDeleteTagPhotos),
       tagPhotoRetentionDays: validDays,
       simplifiedItemForm:
@@ -838,6 +844,7 @@ export async function removeTagPhotosFromItems(photoTargets) {
 
   const lists = await loadLists();
   let removedCount = 0;
+  const nowIso = new Date().toISOString();
   const refsToDelete = [...targetList];
 
   const updated = lists.map((list) => {
@@ -854,6 +861,7 @@ export async function removeTagPhotosFromItems(photoTargets) {
         refsToDelete.push({
           photoFilename: item.photoFilename || null,
           tagPhotoPath: item.tagPhotoPath || null,
+          tagPhotoUrl: item.tagPhotoUrl || null,
         });
         const {
           photoFilename,
@@ -863,11 +871,11 @@ export async function removeTagPhotosFromItems(photoTargets) {
           photoBytes,
           ...rest
         } = item;
-        return rest;
+        return { ...rest, updatedAt: nowIso };
       }
       return item;
     });
-    return changed ? { ...list, items: nextItems } : list;
+    return changed ? { ...list, updatedAt: nowIso, items: nextItems } : list;
   });
 
   await saveLists(updated);

@@ -21,9 +21,24 @@ function detectRepoSlug() {
 module.exports = ({ config }) => {
   const baseExpo = config || appJson.expo || {};
   const isGitHubPages = process.env.EXPO_PUBLIC_GITHUB_PAGES === 'true';
+  const extra = {
+    ...(baseExpo.extra || {}),
+    ...(process.env.EXPO_PUBLIC_SUPABASE_URL
+      ? { EXPO_PUBLIC_SUPABASE_URL: process.env.EXPO_PUBLIC_SUPABASE_URL }
+      : {}),
+    ...(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+      ? {
+          EXPO_PUBLIC_SUPABASE_ANON_KEY:
+            process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+        }
+      : {}),
+  };
 
   if (!isGitHubPages) {
-    return baseExpo;
+    return {
+      ...baseExpo,
+      extra,
+    };
   }
 
   const repoSlug = detectRepoSlug();
@@ -31,6 +46,7 @@ module.exports = ({ config }) => {
 
   return {
     ...baseExpo,
+    extra,
     experiments: {
       ...(baseExpo.experiments || {}),
       baseUrl,

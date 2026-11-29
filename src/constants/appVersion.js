@@ -1,11 +1,22 @@
-export const APP_VERSION = '1.1.0';
-export const APP_BUILD_TAG = '2026.11.29-qr-realtime-sync';
+export const APP_VERSION = '1.1.1';
+export const APP_BUILD_TAG = '2026.11.29-sync-fix-soft-delete';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.1.1, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.1.2, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.1.1',
+    date: '29/11/2026',
+    title: 'Correção da Sincronização QR Code, Diagnóstico Real e Soft Delete Transparente',
+    highlights: [
+      'Corrigida a criação e conexão de salas em Sincronizar App com upsert idempotente (onConflict: "room_id"), leitura via EXPO_PUBLIC_SUPABASE_URL/ANON_KEY + Constants.expoConfig.extra e serialização segura de payloads JSONB.',
+      'Aprimorado o canal Realtime com atualização de status ("Reconectando..."), polling alternativo automático a cada 10 segundos quando o WebSocket estiver bloqueado e exibição transparente dos detalhes técnicos de erro com botão "Tentar Novamente".',
+      'Implementada política transparente de Soft Delete para fotos de etiquetas: as imagens removidas somem imediatamente das listas e da Galeria de Etiquetas (tabela public.tag_photos com deleted_at), permanecendo preservadas no bucket "etiquetas".',
+      'Adicionado o modal de consentimento e privacidade na primeira captura ("Armazenamento e Privacidade das Etiquetas"), aviso resumido na câmera (Android e Web) e controle unificado em Configurações > Câmera e Fotos das Etiquetas.',
+    ],
+  },
   {
     version: '1.1.0',
     date: '29/11/2026',

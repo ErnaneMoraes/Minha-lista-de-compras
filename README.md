@@ -55,11 +55,11 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
 - **Gráficos interativos em SVG:** Alternância entre **Gráfico de Barras** (evolução financeira) e **Gráfico de Pizza** (distribuição detalhada por categoria com paleta de cores dedicada).
 - **Indicadores financeiros:** Total gasto, média por compra e quantidade de compras finalizadas no período selecionado.
 
-### 5. Fotos das Etiquetas Compactadas (Supabase Storage), Retenção e Galeria
-- **Armazenamento Unificado (Android + Web):** Ao capturar uma etiqueta pela câmera/OCR (com salvamento ativado), o recorte é compactado (largura máx. `800px`, JPEG `0.75`) e enviado ao bucket público **`etiquetas`** no **Supabase Storage** (com fallback local caso esteja offline ou sem variáveis configuradas), gravando a URL pública (`tagPhotoUrl`) e o caminho (`tagPhotoPath`) no item.
-- **Visualização Rápida nos Itens (Android e Web):** Produtos com foto exibem o ícone discreto de imagem ao lado do controle de quantidade e o botão **"Ver foto da etiqueta"** no modal de edição, abrindo visualização ampliável e opção de exclusão tanto no celular quanto no navegador.
-- **Política de Retenção Automática e Exclusão em Cascata:** Configurável no Onboarding inicial e em **Configurações > Câmera e Fotos das Etiquetas**, com limpeza automática opcional após **30, 60, 90 ou 120 dias** e remoção sincronizada no Supabase Storage e no aparelho ao excluir um item ou lista.
-- **Galeria de Etiquetas Unificada (`Configurações > Câmera e Fotos das Etiquetas`):** Funciona integralmente no **Android** e na **Web**, com busca por produto/lista, filtros por período (**Período total**, **Mês atual**, **Últimos 3/6/12 meses**, **Selecionar mês**), visualização em tela cheia e exclusão individual ou em lote sincronizada com o bucket `etiquetas`.
+### 5. Fotos das Etiquetas Compactadas (Supabase Storage), Soft Delete Transparente e Consentimento
+- **Consentimento Transparente na Primeira Captura (`TagPhotoConsentModal`):** Antes de fotografar a primeira etiqueta, o aplicativo exibe um aviso claro em português (**"Armazenamento e Privacidade das Etiquetas"**) explicando que as imagens são enviadas à nuvem (Supabase) para manter a Galeria sincronizada e aprimorar o OCR, e que permanecem retidas no servidor mesmo após exclusão na lista ou galeria — com escolha livre entre **Concordar e Salvar Etiquetas** ou **Usar Apenas Leitura Local (Sem Nuvem)**, além de aviso permanente na câmera e alternância em **Configurações > Câmera e Fotos das Etiquetas**.
+- **Armazenamento Unificado (Android + Web):** Quando autorizado, o recorte é compactado (largura máx. `800px`, JPEG `0.75`) e enviado ao bucket **`etiquetas`** no **Supabase Storage**, registrando metadados de auditoria na tabela **`public.tag_photos`** (`storage_path`, `public_url`, `device_id`, `product_name`, `extracted_price`, `consent_accepted`, `deleted_at`).
+- **Política de Soft Delete:** Ao remover uma foto de um item, excluir uma lista/item ou apagar imagens na **Galeria de Etiquetas**, o app executa apenas **Soft Delete** (marca `deleted_at` em `public.tag_photos` e oculta imediatamente no aplicativo), preservando o arquivo no bucket sem excluir fisicamente do servidor.
+- **Visualização Rápida e Galeria Unificada (Android e Web):** Produtos com foto exibem o ícone de miniatura com modal de ampliação e opção de exclusão tanto no celular quanto no navegador, mantendo a **Galeria de Etiquetas** 100% funcional em ambas as plataformas.
 
 ### 6. Backup Compactado (`.zip` / `.json`), Exclusão Granular e Integração Android
 - **4 Modos de Exportação:**
@@ -76,8 +76,8 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
   - **Material You Escuro** — contraparte escura tonal (`#111318` / `#1D2026`), destaque suave (`#A8C7FA`) e texto de alto contraste (`#E2E2E9`)
   - **Matrix Neon** — tema escuro de alto contraste verde fósforo com geometria reta/tech
 - **Onboarding Compacto e Revisitável:** Tela inicial de boas-vindas com cabeçalho enxuto, 4 guias práticos diretos ao ponto e bloco unificado de **Câmera e Fotos das Etiquetas** (salvamento das fotos, som da câmera e retenção automática sincronizados diretamente com `Configurações`, persistido em `@mlc_offline:onboarding_completed`), podendo ser revista a qualquer momento pelo botão **"Rever Tela de Boas-Vindas (Onboarding)"** em **Configurações > Ajuda**.
-- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.1.0`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade sem cadastro (`100%` local quando não sincronizado) e link do repositório oficial (`Sobre`).
-- **Sincronizar App em Tempo Real via QR Code (sem Login):** Em **Configurações > Sincronizar App**, gere um QR Code (`mlc-sync://<room_id>`) ou escaneie com a câmera (Android e Web, incluindo leitura de imagem na galeria Web ou colagem de código) para espelhar listas, itens e lembretes em tempo real entre dispositivos (**Android ↔ Web**, **Android ↔ Android**, **Web ↔ Web**) com mesclagem segura no vínculo inicial e reenvio automático após perda de conexão.
+- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.1.1`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade sem cadastro (`100%` local quando não sincronizado) e link do repositório oficial (`Sobre`).
+- **Sincronizar App em Tempo Real via QR Code (sem Login):** Em **Configurações > Sincronizar App**, gere um QR Code (`mlc-sync://<room_id>`) ou escaneie com a câmera (Android e Web, incluindo leitura de imagem na galeria Web ou colagem de código) para espelhar listas, itens e lembretes em tempo real entre dispositivos (**Android ↔ Web**, **Android ↔ Android**, **Web ↔ Web**) com `upsert` idempotente, fallback automático por polling (`10s`), diagnóstico transparente de erros e reenvio automático offline.
 - **Resiliência, Privacidade (LGPD) e Telemetria Local:** Proteção global com `<ErrorBoundary>`, logs técnicos locais anônimos em conformidade com a LGPD (com versão/build, registro de falhas e telemetria comparando preenchimento automático vs. editado manualmente, sem coleta de dados pessoais), otimização com `React.memo` e confirmações seguras via `ConfirmModal`.
 
 ---
@@ -137,7 +137,8 @@ Minha lista de compras/
 │   │   └── NativeOcrBridge.web.js            # Bridge OCR web
 │   ├── modals/
 │   │   ├── WebImageCropperModal.js           # Recorte interativo HTML5 Canvas exclusivo para Web
-│   │   ├── SyncAppModal.js                   # Modal de pareamento QR Code, leitura e status Realtime
+│   │   ├── SyncAppModal.js                   # Modal de pareamento QR Code, diagnóstico e status Realtime
+│   │   ├── TagPhotoConsentModal.js           # Aviso transparente de privacidade e Soft Delete na 1ª captura
 │   │   └── ShoppingModals/
 │   │       ├── CameraCaptureModal.js         # Câmera e recorte nativos do Android/iOS (intacto)
 │   │       ├── WebCameraCaptureModal.js      # Visor de câmera Web ao vivo com galeria e overlay nativo
@@ -174,8 +175,8 @@ Minha lista de compras/
     │   ├── supabaseClient.js                 # Cliente Supabase condicional para armazenamento e sincronização
     │   ├── syncService.js                    # Espelhamento bidirecional QR Code + Supabase Realtime + fila offline
     │   ├── tagPreprocess.js                  # Pré-processamento de imagem da etiqueta
-    │   ├── tagPhotoService.js                # Alias unificado para operações com fotos de etiquetas
-    │   ├── tagPhotoStorage.js                # Compressão (Android/Web), Supabase Storage (`etiquetas`) e fallback local
+    │   ├── tagPhotoService.js                # Compressão, upload (`etiquetas`), Soft Delete e auditoria (`tag_photos`)
+    │   ├── tagPhotoStorage.js                # Reexportação de compatibilidade para `tagPhotoService.js`
     │   ├── labelOcr.native.js                # OCR para Android/iOS
     │   └── labelOcr.web.js                   # OCR para Web
     ├── storage/
@@ -280,6 +281,32 @@ create policy "Permitir acesso anon sync_rooms"
 alter publication supabase_realtime add table public.sync_rooms;
 ```
 
+### Configuração da Tabela `tag_photos` no Supabase (Auditoria e Soft Delete)
+Para registrar os metadados e marcações de exclusão lógica (`deleted_at`) das fotos salvas no bucket `etiquetas`, execute o SQL abaixo no **SQL Editor** do Supabase:
+
+```sql
+create table if not exists public.tag_photos (
+  id uuid primary key default gen_random_uuid(),
+  storage_path text unique not null,
+  public_url text not null,
+  device_id text not null,
+  product_name text,
+  extracted_price numeric,
+  consent_accepted boolean not null default true,
+  deleted_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+alter table public.tag_photos enable row level security;
+
+create policy "Permitir acesso anon tag_photos"
+  on public.tag_photos
+  for all
+  to anon, authenticated
+  using (true)
+  with check (true);
+```
+
 ---
 
 ## 📦 Geração de APK Android (Build & Download Automatizado)
@@ -297,7 +324,7 @@ npm run build:apk
 Ao final do processo, o arquivo estará pronto em:
 
 ```text
-builds/minha-lista-compras-v1.1.0.apk
+builds/minha-lista-compras-v1.1.1.apk
 ```
 
 > **Dica:** A pasta `builds/` e arquivos `*.apk` estão listados no `.gitignore` para evitar o versionamento acidental de binários no repositório.

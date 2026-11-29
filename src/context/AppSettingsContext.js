@@ -37,6 +37,7 @@ const AppSettingsContext = createContext({
   cameraSource: 'native',
   cameraSoundEnabled: true,
   saveTagPhotos: true,
+  tagCloudConsent: null,
   autoDeleteTagPhotos: false,
   tagPhotoRetentionDays: DEFAULT_RETENTION_DAYS,
   simplifiedItemForm: true,
@@ -55,6 +56,7 @@ const AppSettingsContext = createContext({
   syncState: getSyncState(),
   setThemeId: async () => {},
   updatePhotoSettings: async () => {},
+  setTagCloudConsent: async () => {},
   toggleDarkMode: async () => {},
   setCameraSource: async () => {},
   setSimplifiedItemForm: async () => {},
@@ -139,6 +141,20 @@ export function AppSettingsProvider({ children }) {
     if (partial?.saveTagPhotos !== undefined) {
       patch.saveTagPhotos = Boolean(partial.saveTagPhotos);
     }
+    if (partial?.tagCloudConsent !== undefined) {
+      const nextConsent =
+        partial.tagCloudConsent === 'accepted' ||
+        partial.tagCloudConsent === 'declined'
+          ? partial.tagCloudConsent
+          : null;
+      patch.tagCloudConsent = nextConsent;
+      if (nextConsent === 'accepted') {
+        patch.saveTagPhotos = true;
+      } else if (nextConsent === 'declined') {
+        patch.saveTagPhotos = false;
+        patch.autoDeleteTagPhotos = false;
+      }
+    }
     if (partial?.autoDeleteTagPhotos !== undefined) {
       patch.autoDeleteTagPhotos = Boolean(partial.autoDeleteTagPhotos);
     }
@@ -170,6 +186,17 @@ export function AppSettingsProvider({ children }) {
       }
     }
   }, []);
+
+  const setTagCloudConsent = useCallback(
+    async (consentValue) => {
+      const normalized =
+        consentValue === 'accepted' || consentValue === 'declined'
+          ? consentValue
+          : null;
+      await updatePhotoSettings({ tagCloudConsent: normalized });
+    },
+    [updatePhotoSettings]
+  );
 
   const toggleDarkMode = useCallback(
     async (nextVal) => {
@@ -233,6 +260,11 @@ export function AppSettingsProvider({ children }) {
           settings.saveTagPhotos !== undefined
             ? Boolean(settings.saveTagPhotos)
             : true,
+        tagCloudConsent:
+          settings.tagCloudConsent === 'accepted' ||
+          settings.tagCloudConsent === 'declined'
+            ? settings.tagCloudConsent
+            : null,
         autoDeleteTagPhotos: Boolean(settings.autoDeleteTagPhotos),
         tagPhotoRetentionDays:
           settings.tagPhotoRetentionDays || DEFAULT_RETENTION_DAYS,
@@ -259,6 +291,7 @@ export function AppSettingsProvider({ children }) {
         syncState,
         setThemeId,
         updatePhotoSettings,
+        setTagCloudConsent,
         toggleDarkMode,
         setCameraSource,
         setSimplifiedItemForm,

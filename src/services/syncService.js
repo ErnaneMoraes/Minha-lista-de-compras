@@ -1,6 +1,10 @@
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { supabase, isSupabaseConfigured } from './supabaseClient';
+import {
+  supabase,
+  isSupabaseConfigured,
+  getSupabaseConfigError,
+} from './supabaseClient';
 import {
   loadLists,
   loadReminderLists,
@@ -18,11 +22,12 @@ export const SYNC_QR_PREFIX = 'mlc-sync://';
 const SYNC_TABLE = 'sync_rooms';
 const DEBOUNCE_MS = 400;
 const RETRY_INTERVAL_MS = 8000;
+const POLLING_INTERVAL_MS = 10000;
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const GENERAL_UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EMBEDDED_UUID_REGEX =
+  /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
 
 export function generateUuidV4() {
   try {
@@ -64,7 +69,10 @@ export function buildSyncQrValue(roomId) {
 }
 
 export function parseSyncRoomInput(rawInput) {
-  const raw = String(rawInput || '').trim();
+  const raw = String(rawInput || '')
+    .trim()
+    .replace(/^["'`]+|["'`]+$/g, '')
+    .trim();
   if (!raw) return null;
 
   let candidate = raw;
@@ -73,13 +81,90 @@ export function parseSyncRoomInput(rawInput) {
     candidate = prefixMatch[1];
   } else if (raw.toLowerCase().startsWith(SYNC_QR_PREFIX)) {
     candidate = raw.slice(SYNC_QR_PREFIX.length).split(/[/?#\s]/)[0];
+  } else {
+    const embeddedMatch = raw.match(EMBEDDED_UUID_REGEX);
+    if (embeddedMatch && embeddedMatch[1]) {
+      candidate = embeddedMatch[1];
+    }
   }
 
   candidate = candidate.trim().toLowerCase();
-  if (UUID_REGEX.test(candidate) || GENERAL_UUID_REGEX.test(candidate)) {
+  if (GENERAL_UUID_REGEX.test(candidate)) {
     return candidate;
   }
   return null;
+}
+
+function sanitizeJsonPayload(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function createSyncError(friendlyMessage, detail = '', code = '') {
+  const err = new Error(friendlyMessage);
+  err.detail = detail || '';
+  err.code = code ? String(code) : '';
+  return err;
+}
+
+function formatSyncError(
+  err,
+  fallbackFriendly = 'Erro ao comunicar com o servidor de sincronização.'
+) {
+  console.error('[SyncService]', err);
+
+  const code = String(err?.code || err?.status || err?.statusCode || '').trim();
+  const rawMessage = String(
+    err?.message ||
+      err?.error_description ||
+      (typeof err === 'string' ? err : '')
+  ).trim();
+  const extraParts = [err?.details, err?.hint]
+    .filter((v) => typeof v === 'string' && v.trim())
+    .map((v) => v.trim());
+
+  const detailSegments = [];
+  if (code) detailSegments.push(`[${code}]`);
+  if (rawMessage) detailSegments.push(rawMessage);
+  if (extraParts.length > 0) detailSegments.push(extraParts.join(' — '));
+  const detail = detailSegments.join(' ').trim();
+
+  const lower = `${code} ${rawMessage} ${extraParts.join(' ')}`.toLowerCase();
+  let friendlyMessage = fallbackFriendly;
+
+  if (
+    lower.includes('expo_public_supabase') ||
+    lower.includes('configuração do supabase ausente')
+  ) {
+    friendlyMessage =
+      getSupabaseConfigError() ||
+      'Configuração do Supabase ausente neste build (EXPO_PUBLIC_SUPABASE_URL / ANON_KEY).';
+  } else if (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    lower.includes('relation') && lower.includes('does not exist') ||
+    lower.includes('could not find the table')
+  ) {
+    friendlyMessage =
+      'A tabela public.sync_rooms não foi encontrada no Supabase. Execute o SQL de configuração no servidor.';
+  } else if (
+    code === '42501' ||
+    lower.includes('row-level security') ||
+    lower.includes('permission denied')
+  ) {
+    friendlyMessage =
+      'Permissão negada no Supabase (RLS). Verifique as políticas de acesso anônimo da tabela sync_rooms.';
+  } else if (
+    lower.includes('failed to fetch') ||
+    lower.includes('network request failed') ||
+    lower.includes('networkerror') ||
+    lower.includes('timeout') ||
+    lower.includes('aborted')
+  ) {
+    friendlyMessage =
+      'Falha de rede ao conectar ao servidor de sincronização. Verifique sua internet e tente novamente.';
+  }
+
+  return { friendlyMessage, detail, code };
 }
 
 function getEntityTimestampMs(entity) {
@@ -197,10 +282,12 @@ let syncState = {
   isLinked: false,
   roomId: null,
   deviceId: null,
-  status: 'unlinked', // 'unlinked' | 'synced' | 'syncing' | 'offline' | 'error'
+  status: 'unlinked', // 'unlinked' | 'synced' | 'syncing' | 'reconnecting' | 'offline' | 'error'
+  realtimeStatus: 'idle', // 'idle' | 'subscribing' | 'subscribed' | 'reconnecting' | 'error'
   lastSyncedAt: null,
   pendingPush: false,
   lastError: '',
+  lastErrorDetail: '',
   isConfigured: isSupabaseConfigured(),
 };
 
@@ -209,10 +296,12 @@ let remoteAppliedCallback = null;
 let realtimeChannel = null;
 let debounceTimer = null;
 let retryTimer = null;
+let pollingTimer = null;
 let mutationUnsubscribe = null;
 let appStateSubscription = null;
 let webOnlineHandler = null;
 let isSyncOperationInFlight = false;
+let lastAppliedRemoteUpdatedAt = null;
 
 function notifyStatusListeners() {
   const snapshot = { ...syncState };
@@ -308,6 +397,13 @@ async function setLastSyncedAt(isoStr) {
   }
 }
 
+function stopPollingFallback() {
+  if (pollingTimer) {
+    clearInterval(pollingTimer);
+    pollingTimer = null;
+  }
+}
+
 function clearTimers() {
   if (debounceTimer) {
     clearTimeout(debounceTimer);
@@ -317,6 +413,7 @@ function clearTimers() {
     clearInterval(retryTimer);
     retryTimer = null;
   }
+  stopPollingFallback();
 }
 
 function ensureRetryLoopActive() {
@@ -353,6 +450,16 @@ async function applyRemoteRowIfNeeded(row) {
     return false;
   }
 
+  const rowUpdatedAt = row.updated_at || row?.payload?.updatedAt || null;
+  if (
+    rowUpdatedAt &&
+    lastAppliedRemoteUpdatedAt &&
+    new Date(rowUpdatedAt).getTime() <=
+      new Date(lastAppliedRemoteUpdatedAt).getTime()
+  ) {
+    return false;
+  }
+
   const payload = row.payload;
   if (!payload || typeof payload !== 'object') return false;
 
@@ -364,11 +471,14 @@ async function applyRemoteRowIfNeeded(row) {
     history: Array.isArray(payload.history) ? payload.history : [],
   });
 
-  const syncedAt = row.updated_at || payload.updatedAt || new Date().toISOString();
+  const syncedAt = rowUpdatedAt || new Date().toISOString();
+  lastAppliedRemoteUpdatedAt = syncedAt;
   await setLastSyncedAt(syncedAt);
   updateSyncState({
-    status: 'synced',
-    lastError: '',
+    status: syncState.realtimeStatus === 'subscribed' ? 'synced' : syncState.status,
+    lastError: syncState.realtimeStatus === 'subscribed' ? '' : syncState.lastError,
+    lastErrorDetail:
+      syncState.realtimeStatus === 'subscribed' ? '' : syncState.lastErrorDetail,
   });
 
   if (typeof remoteAppliedCallback === 'function') {
@@ -381,9 +491,74 @@ async function applyRemoteRowIfNeeded(row) {
   return true;
 }
 
+function startPollingFallback(roomId) {
+  if (!supabase || !roomId) return;
+  if (pollingTimer) return;
+
+  pollingTimer = setInterval(async () => {
+    if (
+      !syncState.isLinked ||
+      syncState.roomId !== roomId ||
+      isSyncOperationInFlight ||
+      !supabase
+    ) {
+      return;
+    }
+    try {
+      const { data, error } = await supabase
+        .from(SYNC_TABLE)
+        .select('*')
+        .eq('room_id', roomId)
+        .maybeSingle();
+
+      if (error) {
+        const formatted = formatSyncError(
+          error,
+          'Erro na atualização periódica de sincronização.'
+        );
+        updateSyncState({
+          status: 'offline',
+          lastError: formatted.friendlyMessage,
+          lastErrorDetail: formatted.detail,
+        });
+        return;
+      }
+
+      if (data) {
+        await applyRemoteRowIfNeeded(data);
+      }
+
+      if (syncState.pendingPush) {
+        await pushLocalSnapshotToRoom();
+      } else if (syncState.realtimeStatus === 'subscribed') {
+        stopPollingFallback();
+        updateSyncState({
+          status: 'synced',
+          lastError: '',
+          lastErrorDetail: '',
+        });
+      }
+    } catch (err) {
+      console.error('[SyncService] Polling fallback error:', err);
+      const formatted = formatSyncError(
+        err,
+        'Sem conexão no momento. Aguardando retorno da rede.'
+      );
+      updateSyncState({
+        status: 'offline',
+        lastError: formatted.friendlyMessage,
+        lastErrorDetail: formatted.detail,
+      });
+    }
+  }, POLLING_INTERVAL_MS);
+}
+
 async function subscribeToRoomRealtime(roomId) {
   await unsubscribeRealtimeChannel();
+  stopPollingFallback();
   if (!supabase || !roomId) return;
+
+  updateSyncState({ realtimeStatus: 'subscribing' });
 
   realtimeChannel = supabase
     .channel(`sync_room_${roomId}`)
@@ -397,91 +572,161 @@ async function subscribeToRoomRealtime(roomId) {
       },
       (change) => {
         if (change?.new) {
-          applyRemoteRowIfNeeded(change.new).catch(() => {});
+          applyRemoteRowIfNeeded(change.new).catch((err) => {
+            console.error('[SyncService] Realtime payload apply error:', err);
+          });
         }
       }
     )
-    .subscribe((channelStatus) => {
+    .subscribe((channelStatus, channelErr) => {
       if (channelStatus === 'SUBSCRIBED') {
+        stopPollingFallback();
         updateSyncState({
+          realtimeStatus: 'subscribed',
           status: syncState.pendingPush ? 'syncing' : 'synced',
           lastError: '',
+          lastErrorDetail: '',
         });
       } else if (
         channelStatus === 'CHANNEL_ERROR' ||
-        channelStatus === 'TIMED_OUT'
+        channelStatus === 'TIMED_OUT' ||
+        channelStatus === 'CLOSED'
       ) {
+        console.error(
+          '[SyncService] Realtime channel status:',
+          channelStatus,
+          channelErr
+        );
+        const formatted = formatSyncError(
+          channelErr || `Canal Realtime retornou estado ${channelStatus}.`,
+          'Conexão em tempo real instável. Ativando atualização automática a cada 10s.'
+        );
+        startPollingFallback(roomId);
         updateSyncState({
-          status: 'offline',
-          lastError: 'Conexão em tempo real instável. Tentando reconectar...',
+          realtimeStatus:
+            channelStatus === 'TIMED_OUT' ? 'reconnecting' : 'error',
+          status: 'reconnecting',
+          lastError:
+            'Conexão em tempo real instável. Sincronizando automaticamente a cada 10s.',
+          lastErrorDetail: formatted.detail,
         });
       }
     });
 }
 
-async function pushLocalSnapshotToRoom(overrideSnapshot = null) {
-  const roomId = syncState.roomId;
-  if (!syncState.isLinked || !roomId) return { ok: false, reason: 'unlinked' };
+async function pushLocalSnapshotToRoom(
+  overrideSnapshot = null,
+  explicitRoomId = null
+) {
+  const targetRoomId = explicitRoomId || syncState.roomId;
+  if (!targetRoomId || (!explicitRoomId && !syncState.isLinked)) {
+    return { ok: false, reason: 'unlinked' };
+  }
 
   if (!supabase) {
-    await markPendingPush(true);
-    ensureRetryLoopActive();
+    const configMsg = getSupabaseConfigError();
+    if (!explicitRoomId && syncState.isLinked) {
+      await markPendingPush(true);
+      ensureRetryLoopActive();
+    }
     updateSyncState({
-      status: 'offline',
-      lastError: 'Supabase não configurado neste ambiente.',
+      status: explicitRoomId ? 'error' : 'offline',
+      lastError: configMsg,
+      lastErrorDetail:
+        'EXPO_PUBLIC_SUPABASE_URL ou EXPO_PUBLIC_SUPABASE_ANON_KEY ausentes.',
     });
-    return { ok: false, reason: 'unconfigured' };
+    return {
+      ok: false,
+      reason: 'unconfigured',
+      error: createSyncError(
+        configMsg,
+        'EXPO_PUBLIC_SUPABASE_URL ou EXPO_PUBLIC_SUPABASE_ANON_KEY ausentes.'
+      ),
+      errorDetail:
+        'EXPO_PUBLIC_SUPABASE_URL ou EXPO_PUBLIC_SUPABASE_ANON_KEY ausentes.',
+    };
   }
 
   if (isSyncOperationInFlight) {
-    await markPendingPush(true);
+    if (!explicitRoomId && syncState.isLinked) {
+      await markPendingPush(true);
+    }
     return { ok: false, reason: 'busy' };
   }
 
   isSyncOperationInFlight = true;
-  updateSyncState({ status: 'syncing', lastError: '' });
+  updateSyncState({ status: 'syncing', lastError: '', lastErrorDetail: '' });
 
   try {
     const deviceId = await getOrCreateDeviceId();
     const snapshot = overrideSnapshot || (await readCurrentLocalSnapshot());
     const nowIso = new Date().toISOString();
 
-    const { error } = await supabase.from(SYNC_TABLE).upsert(
-      {
-        room_id: roomId,
-        payload: {
-          shoppingLists: snapshot.shoppingLists,
-          reminders: snapshot.reminders,
-          history: snapshot.history,
-          updatedAt: nowIso,
+    const cleanPayload = sanitizeJsonPayload({
+      shoppingLists: Array.isArray(snapshot.shoppingLists)
+        ? snapshot.shoppingLists
+        : [],
+      reminders: Array.isArray(snapshot.reminders) ? snapshot.reminders : [],
+      history: Array.isArray(snapshot.history) ? snapshot.history : [],
+      updatedAt: nowIso,
+    });
+
+    const { data, error } = await supabase
+      .from(SYNC_TABLE)
+      .upsert(
+        {
+          room_id: targetRoomId,
+          payload: cleanPayload,
+          updated_at: nowIso,
+          updated_by: deviceId,
         },
-        updated_at: nowIso,
-        updated_by: deviceId,
-      },
-      { onConflict: 'room_id' }
-    );
+        { onConflict: 'room_id' }
+      )
+      .select()
+      .single();
 
     if (error) {
       throw error;
     }
 
+    lastAppliedRemoteUpdatedAt = data?.updated_at || nowIso;
     await markPendingPush(false);
     stopRetryLoop();
-    await setLastSyncedAt(nowIso);
+    await setLastSyncedAt(data?.updated_at || nowIso);
     updateSyncState({
-      status: 'synced',
+      status:
+        syncState.realtimeStatus === 'error' ||
+        syncState.realtimeStatus === 'reconnecting'
+          ? 'reconnecting'
+          : 'synced',
       lastError: '',
+      lastErrorDetail: '',
     });
-    return { ok: true, syncedAt: nowIso };
+    return { ok: true, syncedAt: data?.updated_at || nowIso, row: data };
   } catch (err) {
-    await markPendingPush(true);
-    ensureRetryLoopActive();
+    const formatted = formatSyncError(
+      err,
+      'Não foi possível enviar os dados para a sala de sincronização.'
+    );
+    if (!explicitRoomId && syncState.isLinked) {
+      await markPendingPush(true);
+      ensureRetryLoopActive();
+    }
     updateSyncState({
-      status: 'offline',
-      lastError:
-        err?.message || 'Sem conexão no momento. Alterações aguardando envio.',
+      status: explicitRoomId ? 'error' : 'offline',
+      lastError: formatted.friendlyMessage,
+      lastErrorDetail: formatted.detail,
     });
-    return { ok: false, reason: 'network', error: err };
+    return {
+      ok: false,
+      reason: 'network',
+      error: createSyncError(
+        formatted.friendlyMessage,
+        formatted.detail,
+        formatted.code
+      ),
+      errorDetail: formatted.detail,
+    };
   } finally {
     isSyncOperationInFlight = false;
   }
@@ -550,12 +795,16 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
       roomId: null,
       deviceId,
       status: 'unlinked',
+      realtimeStatus: 'idle',
       lastSyncedAt: null,
       pendingPush: false,
       lastError: '',
+      lastErrorDetail: '',
     });
     return getSyncState();
   }
+
+  lastAppliedRemoteUpdatedAt = storedLastSynced || null;
 
   updateSyncState({
     initialized: true,
@@ -563,9 +812,11 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
     roomId: validRoomId,
     deviceId,
     status: supabase ? (pending ? 'syncing' : 'synced') : 'offline',
+    realtimeStatus: supabase ? 'subscribing' : 'idle',
     lastSyncedAt: storedLastSynced || null,
     pendingPush: pending,
-    lastError: '',
+    lastError: supabase ? '' : getSupabaseConfigError() || '',
+    lastErrorDetail: '',
   });
 
   if (supabase) {
@@ -576,14 +827,32 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
       try {
         const { data, error } = await supabase
           .from(SYNC_TABLE)
-          .select('room_id, payload, updated_at, updated_by')
+          .select('*')
           .eq('room_id', validRoomId)
           .maybeSingle();
-        if (!error && data) {
+        if (error) {
+          const formatted = formatSyncError(
+            error,
+            'Erro ao consultar sala de sincronização.'
+          );
+          updateSyncState({
+            status: 'offline',
+            lastError: formatted.friendlyMessage,
+            lastErrorDetail: formatted.detail,
+          });
+        } else if (data) {
           await applyRemoteRowIfNeeded(data);
         }
-      } catch {
-        updateSyncState({ status: 'offline' });
+      } catch (err) {
+        const formatted = formatSyncError(
+          err,
+          'Sem conexão ao inicializar sincronização.'
+        );
+        updateSyncState({
+          status: 'offline',
+          lastError: formatted.friendlyMessage,
+          lastErrorDetail: formatted.detail,
+        });
       }
     }
   } else if (pending) {
@@ -595,29 +864,55 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
 
 export async function startSharingRoom() {
   if (!supabase) {
-    throw new Error(
-      'Configuração do Supabase ausente. Defina EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY para sincronizar.'
-    );
+    const configErrMsg = getSupabaseConfigError();
+    const detail =
+      'Variáveis EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY não encontradas neste build.';
+    console.error('[SyncService] startSharingRoom config error:', detail);
+    updateSyncState({
+      status: 'error',
+      lastError: configErrMsg,
+      lastErrorDetail: detail,
+    });
+    throw createSyncError(configErrMsg, detail, 'SUPABASE_NOT_CONFIGURED');
   }
 
   await getOrCreateDeviceId();
+  const wasAlreadyLinked = Boolean(syncState.isLinked && syncState.roomId);
   const roomId = syncState.roomId || generateUuidV4();
+
+  const pushRes = await pushLocalSnapshotToRoom(null, roomId);
+  if (!pushRes.ok) {
+    if (!wasAlreadyLinked) {
+      updateSyncState({
+        initialized: true,
+        isLinked: false,
+        roomId: null,
+        status: 'error',
+        realtimeStatus: 'idle',
+        lastError:
+          pushRes.error?.message ||
+          'Não foi possível criar a sala de sincronização no servidor.',
+        lastErrorDetail: pushRes.errorDetail || '',
+      });
+    }
+    throw (
+      pushRes.error ||
+      createSyncError(
+        'Não foi possível criar a sala de sincronização no servidor.',
+        pushRes.errorDetail || ''
+      )
+    );
+  }
 
   await AsyncStorage.setItem(SYNC_ROOM_ID_KEY, roomId);
   updateSyncState({
     initialized: true,
     isLinked: true,
     roomId,
-    status: 'syncing',
+    status: 'synced',
     lastError: '',
+    lastErrorDetail: '',
   });
-
-  const pushRes = await pushLocalSnapshotToRoom();
-  if (!pushRes.ok && pushRes.reason === 'network') {
-    throw new Error(
-      'Não foi possível criar a sala de sincronização no servidor. Verifique sua conexão com a internet.'
-    );
-  }
 
   await subscribeToRoomRealtime(roomId);
   return getSyncState();
@@ -626,60 +921,95 @@ export async function startSharingRoom() {
 export async function joinSyncRoom(rawInput) {
   const roomId = parseSyncRoomInput(rawInput);
   if (!roomId) {
-    throw new Error(
-      'Código QR inválido. Use um QR Code gerado em "Sincronizar App > Compartilhar QR Code".'
+    throw createSyncError(
+      'Código QR inválido. Use um QR Code gerado em "Sincronizar App > Compartilhar QR".',
+      `Entrada não corresponde a um UUID válido: "${String(rawInput || '').slice(0, 60)}"`
     );
   }
 
   if (!supabase) {
-    throw new Error(
-      'Configuração do Supabase ausente. Não foi possível conectar à sala de sincronização.'
-    );
+    const configErrMsg = getSupabaseConfigError();
+    const detail =
+      'Variáveis EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY não encontradas neste build.';
+    console.error('[SyncService] joinSyncRoom config error:', detail);
+    throw createSyncError(configErrMsg, detail, 'SUPABASE_NOT_CONFIGURED');
   }
 
   await getOrCreateDeviceId();
-  updateSyncState({ status: 'syncing', lastError: '' });
+  const wasLinked = syncState.isLinked;
+  updateSyncState({ status: 'syncing', lastError: '', lastErrorDetail: '' });
 
   const { data: remoteRow, error: fetchError } = await supabase
     .from(SYNC_TABLE)
-    .select('room_id, payload, updated_at, updated_by')
+    .select('*')
     .eq('room_id', roomId)
     .maybeSingle();
 
   if (fetchError) {
-    updateSyncState({
-      status: syncState.isLinked ? 'offline' : 'unlinked',
-      lastError: fetchError.message || 'Erro ao consultar sala no Supabase.',
-    });
-    throw new Error(
+    const formatted = formatSyncError(
+      fetchError,
       'Não foi possível acessar o servidor de sincronização. Verifique sua conexão e tente novamente.'
+    );
+    updateSyncState({
+      status: wasLinked ? 'offline' : 'error',
+      lastError: formatted.friendlyMessage,
+      lastErrorDetail: formatted.detail,
+    });
+    throw createSyncError(
+      formatted.friendlyMessage,
+      formatted.detail,
+      formatted.code
     );
   }
 
   if (!remoteRow || !remoteRow.payload) {
+    const notFoundMsg =
+      'Sala não encontrada no servidor. Verifique se o QR Code ainda está ativo.';
+    const notFoundDetail = `Sala "${roomId}" não encontrada em public.sync_rooms.`;
     updateSyncState({
-      status: syncState.isLinked ? 'synced' : 'unlinked',
+      status: wasLinked ? 'synced' : 'unlinked',
+      lastError: wasLinked ? '' : notFoundMsg,
+      lastErrorDetail: wasLinked ? '' : notFoundDetail,
     });
-    throw new Error(
-      'Sala de sincronização não encontrada. Confira se o código QR está atualizado no outro aparelho.'
-    );
+    throw createSyncError(notFoundMsg, notFoundDetail, 'ROOM_NOT_FOUND');
   }
 
   const localSnap = await readCurrentLocalSnapshot();
   const merged = mergeSnapshotsOnJoin(localSnap, remoteRow.payload);
 
   await writeSyncedSnapshotSilently(merged);
+
+  const pushRes = await pushLocalSnapshotToRoom(merged, roomId);
+  if (!pushRes.ok) {
+    updateSyncState({
+      status: wasLinked ? 'offline' : 'error',
+      lastError:
+        pushRes.error?.message ||
+        'Falha ao enviar dados mesclados para a sala de sincronização.',
+      lastErrorDetail: pushRes.errorDetail || '',
+    });
+    throw (
+      pushRes.error ||
+      createSyncError(
+        'Falha ao concluir o pareamento com o servidor.',
+        pushRes.errorDetail || ''
+      )
+    );
+  }
+
   await AsyncStorage.setItem(SYNC_ROOM_ID_KEY, roomId);
+  lastAppliedRemoteUpdatedAt =
+    pushRes.syncedAt || remoteRow.updated_at || new Date().toISOString();
 
   updateSyncState({
     initialized: true,
     isLinked: true,
     roomId,
-    status: 'syncing',
+    status: 'synced',
     lastError: '',
+    lastErrorDetail: '',
   });
 
-  await pushLocalSnapshotToRoom(merged);
   await subscribeToRoomRealtime(roomId);
 
   if (typeof remoteAppliedCallback === 'function') {
@@ -698,57 +1028,103 @@ export async function forceSyncNow() {
     return {
       ok: false,
       message: 'Nenhum vínculo ativo para sincronizar.',
+      detail: '',
     };
   }
 
   if (!supabase) {
-    updateSyncState({ status: 'offline' });
+    const configMsg = getSupabaseConfigError();
+    updateSyncState({
+      status: 'offline',
+      lastError: configMsg,
+      lastErrorDetail:
+        'EXPO_PUBLIC_SUPABASE_URL ou EXPO_PUBLIC_SUPABASE_ANON_KEY não definidas.',
+    });
     return {
       ok: false,
-      message: 'Supabase não configurado neste ambiente.',
+      message: configMsg,
+      detail:
+        'EXPO_PUBLIC_SUPABASE_URL ou EXPO_PUBLIC_SUPABASE_ANON_KEY não definidas.',
     };
   }
 
   if (syncState.pendingPush) {
     const pushed = await pushLocalSnapshotToRoom();
     if (pushed.ok) {
-      return { ok: true, message: 'Dados enviados e sincronizados agora!' };
+      return {
+        ok: true,
+        message: 'Dados enviados e sincronizados agora!',
+        detail: '',
+      };
     }
     return {
       ok: false,
-      message: 'Sem internet no momento. Seus dados serão enviados automaticamente ao reconectar.',
+      message:
+        pushed.error?.message ||
+        'Não foi possível enviar suas alterações ao servidor.',
+      detail: pushed.errorDetail || syncState.lastErrorDetail || '',
     };
   }
 
-  updateSyncState({ status: 'syncing', lastError: '' });
+  updateSyncState({ status: 'syncing', lastError: '', lastErrorDetail: '' });
   try {
     const { data: remoteRow, error } = await supabase
       .from(SYNC_TABLE)
-      .select('room_id, payload, updated_at, updated_by')
+      .select('*')
       .eq('room_id', syncState.roomId)
       .maybeSingle();
 
     if (error) throw error;
 
     const deviceId = await getOrCreateDeviceId();
+    let pushRes;
     if (remoteRow && remoteRow.payload) {
       const localSnap = await readCurrentLocalSnapshot();
       const merged = mergeSnapshotsOnJoin(localSnap, remoteRow.payload);
       await writeSyncedSnapshotSilently(merged);
-      if (remoteRow.updated_by !== deviceId && typeof remoteAppliedCallback === 'function') {
+      if (
+        remoteRow.updated_by !== deviceId &&
+        typeof remoteAppliedCallback === 'function'
+      ) {
         remoteAppliedCallback();
       }
-      await pushLocalSnapshotToRoom(merged);
+      pushRes = await pushLocalSnapshotToRoom(merged);
     } else {
-      await pushLocalSnapshotToRoom();
+      pushRes = await pushLocalSnapshotToRoom();
     }
 
-    return { ok: true, message: 'Sincronização concluída com sucesso!' };
-  } catch {
-    updateSyncState({ status: 'offline' });
+    if (pushRes && !pushRes.ok) {
+      return {
+        ok: false,
+        message:
+          pushRes.error?.message || 'Não foi possível concluir a sincronização.',
+        detail: pushRes.errorDetail || '',
+      };
+    }
+
+    if (syncState.realtimeStatus !== 'subscribed') {
+      await subscribeToRoomRealtime(syncState.roomId);
+    }
+
+    return {
+      ok: true,
+      message: 'Sincronização concluída com sucesso!',
+      detail: '',
+    };
+  } catch (err) {
+    const formatted = formatSyncError(
+      err,
+      'Não foi possível conectar ao servidor agora. Tente novamente em instantes.'
+    );
+    updateSyncState({
+      status: 'offline',
+      lastError: formatted.friendlyMessage,
+      lastErrorDetail: formatted.detail,
+    });
     return {
       ok: false,
-      message: 'Não foi possível conectar ao servidor agora. Tente novamente em instantes.',
+      message: formatted.friendlyMessage,
+      detail: formatted.detail,
     };
   }
 }
@@ -756,6 +1132,7 @@ export async function forceSyncNow() {
 export async function unlinkSyncRoom() {
   clearTimers();
   await unsubscribeRealtimeChannel();
+  lastAppliedRemoteUpdatedAt = null;
   await Promise.all([
     AsyncStorage.removeItem(SYNC_ROOM_ID_KEY).catch(() => {}),
     AsyncStorage.removeItem(SYNC_LAST_SYNCED_AT_KEY).catch(() => {}),
@@ -766,9 +1143,11 @@ export async function unlinkSyncRoom() {
     isLinked: false,
     roomId: null,
     status: 'unlinked',
+    realtimeStatus: 'idle',
     lastSyncedAt: null,
     pendingPush: false,
     lastError: '',
+    lastErrorDetail: '',
   });
   return getSyncState();
 }

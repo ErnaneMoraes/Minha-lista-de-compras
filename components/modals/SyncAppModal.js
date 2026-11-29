@@ -26,6 +26,7 @@ import {
   startSharingRoom,
   unlinkSyncRoom,
 } from '../../src/services/syncService';
+import { getSupabaseConfigError } from '../../src/services/supabaseClient';
 
 function formatSyncTimeBR(isoStr) {
   if (!isoStr) return 'Ainda não sincronizado';
@@ -40,6 +41,14 @@ function formatSyncTimeBR(isoStr) {
 
 function getStatusBadgeMeta(syncState, colors) {
   if (!syncState?.isLinked) {
+    if (syncState?.status === 'error') {
+      return {
+        label: 'Erro de conexão',
+        bg: colors.dangerSoft || colors.surfaceMuted,
+        fg: colors.logoutRed,
+        border: colors.logoutRed,
+      };
+    }
     return {
       label: 'Não vinculado',
       bg: colors.surfaceMuted,
@@ -55,7 +64,23 @@ function getStatusBadgeMeta(syncState, colors) {
       border: colors.warning || colors.principal,
     };
   }
-  if (syncState.status === 'offline' || syncState.status === 'error') {
+  if (syncState.status === 'reconnecting') {
+    return {
+      label: 'Reconectando...',
+      bg: colors.warningSoft || colors.surfaceMuted,
+      fg: colors.warningText || colors.principal,
+      border: colors.warning || colors.principal,
+    };
+  }
+  if (syncState.status === 'error') {
+    return {
+      label: 'Erro de sincronização',
+      bg: colors.dangerSoft || colors.surfaceMuted,
+      fg: colors.logoutRed,
+      border: colors.logoutRed,
+    };
+  }
+  if (syncState.status === 'offline') {
     return {
       label: syncState.pendingPush ? 'Offline • Pendente' : 'Offline',
       bg: colors.warningSoft || colors.surfaceMuted,
@@ -88,7 +113,8 @@ export default function SyncAppModal({ visible, onClose }) {
   const [unlinkedTab, setUnlinkedTab] = useState('share'); // 'share' | 'scan'
   const [manualCodeInput, setManualCodeInput] = useState('');
   const [isBusy, setIsBusy] = useState(false);
-  const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error' | 'info', text }
+  const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error' | 'info', text, detail? }
+  const [lastFailedAction, setLastFailedAction] = useState(null);
   const [copyFeedback, setCopyFeedback] = useState('');
   const [showScanner, setShowScanner] = useState(false);
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
@@ -124,21 +150,31 @@ export default function SyncAppModal({ visible, onClose }) {
       stopWebScanner();
       setShowScanner(false);
       setFeedback(null);
+      setLastFailedAction(null);
       setCopyFeedback('');
       scanLockRef.current = false;
+    } else if (!syncState?.isConfigured) {
+      setFeedback({
+        type: 'error',
+        text: getSupabaseConfigError(),
+        detail:
+          'Variáveis EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY não definidas neste build.',
+      });
     }
     return () => {
       stopWebScanner();
     };
-  }, [visible, stopWebScanner]);
+  }, [visible, stopWebScanner, syncState?.isConfigured]);
 
   const handleJoinWithRawCode = useCallback(
     async (rawCode) => {
       const parsedId = parseSyncRoomInput(rawCode);
       if (!parsedId) {
+        setLastFailedAction(null);
         setFeedback({
           type: 'error',
           text: 'Código inválido. Aponte para um QR Code do app ou cole o código mlc-sync:// completo.',
+          detail: `Formato recebido inválido: "${String(rawCode || '').slice(0, 48)}"`,
         });
         return;
       }
@@ -147,6 +183,7 @@ export default function SyncAppModal({ visible, onClose }) {
       setShowScanner(false);
       setIsBusy(true);
       setFeedback(null);
+      setLastFailedAction(null);
       try {
         await joinSyncRoom(parsedId);
         setManualCodeInput('');
@@ -155,11 +192,14 @@ export default function SyncAppModal({ visible, onClose }) {
           text: 'Aparelho vinculado e dados mesclados com sucesso!',
         });
       } catch (err) {
+        console.error('[SyncAppModal] Erro ao vincular sala:', err);
+        setLastFailedAction({ type: 'join', rawCode: parsedId });
         setFeedback({
           type: 'error',
           text:
             err?.message ||
             'Não foi possível conectar à sala de sincronização.',
+          detail: err?.detail || (err?.code ? `[${err.code}]` : ''),
         });
       } finally {
         setIsBusy(false);
@@ -274,6 +314,7 @@ export default function SyncAppModal({ visible, onClose }) {
     setUnlinkedTab('share');
     setIsBusy(true);
     setFeedback(null);
+    setLastFailedAction(null);
     try {
       await startSharingRoom();
       setFeedback({
@@ -281,11 +322,14 @@ export default function SyncAppModal({ visible, onClose }) {
         text: 'Sala criada! Escaneie o QR Code no outro aparelho ou navegador.',
       });
     } catch (err) {
+      console.error('[SyncAppModal] Erro ao iniciar compartilhamento:', err);
+      setLastFailedAction({ type: 'share' });
       setFeedback({
         type: 'error',
         text:
           err?.message ||
           'Não foi possível iniciar o compartilhamento em tempo real.',
+        detail: err?.detail || (err?.code ? `[${err.code}]` : ''),
       });
     } finally {
       setIsBusy(false);
@@ -401,20 +445,39 @@ export default function SyncAppModal({ visible, onClose }) {
     if (isBusy) return;
     setIsBusy(true);
     setFeedback(null);
+    setLastFailedAction(null);
     try {
       const res = await forceSyncNow();
+      if (!res.ok) {
+        setLastFailedAction({ type: 'force' });
+      }
       setFeedback({
         type: res.ok ? 'success' : 'error',
         text: res.message,
+        detail: res.detail || '',
       });
     } finally {
       setIsBusy(false);
     }
   };
 
+  const handleRetryLastAction = async () => {
+    if (isBusy) return;
+    if (lastFailedAction?.type === 'share') {
+      await handleStartSharing();
+    } else if (lastFailedAction?.type === 'join' && lastFailedAction.rawCode) {
+      await handleJoinWithRawCode(lastFailedAction.rawCode);
+    } else if (lastFailedAction?.type === 'force' || syncState?.isLinked) {
+      await handleForceSync();
+    } else if (unlinkedTab === 'share') {
+      await handleStartSharing();
+    }
+  };
+
   const handleConfirmUnlink = async () => {
     setShowUnlinkConfirm(false);
     setIsBusy(true);
+    setLastFailedAction(null);
     try {
       await unlinkSyncRoom();
       setUnlinkedTab('share');
@@ -429,6 +492,20 @@ export default function SyncAppModal({ visible, onClose }) {
 
   const qrValue = buildSyncQrValue(syncState?.roomId);
   const badge = getStatusBadgeMeta(syncState, colors);
+  const effectiveBanner =
+    feedback ||
+    (syncState?.isLinked &&
+    (syncState.status === 'error' ||
+      syncState.status === 'reconnecting' ||
+      syncState.status === 'offline') &&
+    syncState.lastError
+      ? {
+          type: syncState.status === 'reconnecting' ? 'info' : 'error',
+          text: syncState.lastError,
+          detail: syncState.lastErrorDetail || '',
+          fromSyncState: true,
+        }
+      : null);
 
   return (
     <Modal
@@ -545,17 +622,22 @@ export default function SyncAppModal({ visible, onClose }) {
               </Text>
             </View>
 
-            {feedback ? (
+            {effectiveBanner ? (
               <View
                 style={[
                   styles.feedbackBanner,
                   {
                     backgroundColor:
-                      feedback.type === 'error'
+                      effectiveBanner.type === 'error'
                         ? colors.dangerSoft
-                        : feedback.type === 'info'
+                        : effectiveBanner.type === 'info'
                           ? colors.surfaceMuted
                           : colors.verdeSuave,
+                    borderColor:
+                      effectiveBanner.type === 'error'
+                        ? colors.logoutRed
+                        : colors.borderColor,
+                    borderWidth: effectiveBanner.type === 'error' ? 1 : 0,
                     borderRadius: Math.min(12, radiusButton),
                   },
                 ]}
@@ -565,16 +647,64 @@ export default function SyncAppModal({ visible, onClose }) {
                     styles.feedbackText,
                     {
                       color:
-                        feedback.type === 'error'
+                        effectiveBanner.type === 'error'
                           ? colors.logoutRed
-                          : feedback.type === 'info'
+                          : effectiveBanner.type === 'info'
                             ? colors.textoEscuro
                             : colors.principal,
                     },
                   ]}
                 >
-                  {feedback.text}
+                  {effectiveBanner.text}
                 </Text>
+
+                {effectiveBanner.detail ? (
+                  <Text
+                    style={[
+                      styles.feedbackDetailText,
+                      {
+                        color:
+                          effectiveBanner.type === 'error'
+                            ? colors.logoutRed
+                            : colors.textMuted,
+                      },
+                    ]}
+                    selectable={true}
+                  >
+                    Detalhes: {effectiveBanner.detail}
+                  </Text>
+                ) : null}
+
+                {effectiveBanner.type === 'error' &&
+                (lastFailedAction || effectiveBanner.fromSyncState) ? (
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    disabled={isBusy}
+                    onPress={handleRetryLastAction}
+                    style={[
+                      styles.retryBannerBtn,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: colors.logoutRed,
+                        borderRadius: Math.min(10, radiusButton),
+                      },
+                    ]}
+                  >
+                    <FontAwesome6
+                      name="rotate-right"
+                      size={12}
+                      color={colors.logoutRed}
+                    />
+                    <Text
+                      style={[
+                        styles.retryBannerBtnText,
+                        { color: colors.logoutRed },
+                      ]}
+                    >
+                      Tentar Novamente
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : null}
 
@@ -1189,6 +1319,26 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
     lineHeight: 18,
+  },
+  feedbackDetailText: {
+    fontSize: 11,
+    lineHeight: 15.5,
+    marginTop: 5,
+    opacity: 0.9,
+  },
+  retryBannerBtn: {
+    marginTop: 9,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderWidth: 1,
+  },
+  retryBannerBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   modeTabsRow: {
     flexDirection: 'row',

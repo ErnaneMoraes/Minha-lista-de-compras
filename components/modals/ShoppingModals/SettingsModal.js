@@ -109,6 +109,7 @@ export default function SettingsModal({
     theme,
     cameraSoundEnabled,
     saveTagPhotos,
+    tagCloudConsent,
     autoDeleteTagPhotos,
     tagPhotoRetentionDays,
     simplifiedItemForm,
@@ -123,6 +124,7 @@ export default function SettingsModal({
     syncState,
     setThemeId,
     updatePhotoSettings,
+    setTagCloudConsent,
     setSimplifiedItemForm,
     notifyDataRestored,
     closeSettings,
@@ -1468,14 +1470,23 @@ export default function SettingsModal({
                           fontSize: 10.5,
                           fontWeight: '700',
                           color: syncState?.isLinked
-                            ? colors.success || colors.principal
+                            ? syncState.status === 'error'
+                              ? colors.logoutRed
+                              : syncState.status === 'offline' ||
+                                  syncState.status === 'reconnecting'
+                                ? colors.warningText || colors.principal
+                                : colors.success || colors.principal
                             : colors.textMuted,
                         }}
                       >
                         {syncState?.isLinked
-                          ? syncState.status === 'offline'
-                            ? 'Sincronizado • Offline'
-                            : 'Sincronizado • Ativo'
+                          ? syncState.status === 'reconnecting'
+                            ? 'Reconectando...'
+                            : syncState.status === 'error'
+                              ? 'Erro de sincronização'
+                              : syncState.status === 'offline'
+                                ? 'Sincronizado • Offline'
+                                : 'Sincronizado • Ativo'
                           : 'Não vinculado'}
                       </Text>
                     </View>
@@ -1822,9 +1833,13 @@ export default function SettingsModal({
                     ]}
                     numberOfLines={1}
                   >
-                    {saveTagPhotos ? 'Salvamento ativo' : 'Desativado'} •{' '}
-                    {cameraSoundEnabled ? 'Com som' : 'Silenciosa'} •{' '}
-                    {photoCountLabel}
+                    {saveTagPhotos && tagCloudConsent !== 'declined'
+                      ? 'Nuvem ativa'
+                      : 'Somente local'}{' '}
+                    {Platform.OS !== 'web'
+                      ? `• ${cameraSoundEnabled ? 'Com som' : 'Silenciosa'} `
+                      : ''}
+                    • {photoCountLabel}
                   </Text>
                 </View>
                 <FontAwesome6
@@ -1841,182 +1856,167 @@ export default function SettingsModal({
                     { borderTopColor: colors.borderColor },
                   ]}
                 >
-                  {Platform.OS === 'web' ? (
-                    <View
-                      style={{
-                        backgroundColor: colors.card,
-                        borderColor: colors.borderColor,
-                        borderWidth: 1,
-                        borderRadius: Math.min(12, radiusCard),
-                        padding: 12,
-                        gap: 6,
-                      }}
+                  {/* Toggle: Armazenamento de Fotos de Etiquetas na Nuvem */}
+                  <Text
+                    style={[styles.builderLabel, { color: colors.textoEscuro }]}
+                  >
+                    Armazenamento de Fotos de Etiquetas na Nuvem
+                  </Text>
+                  <View style={[styles.pillRow, { marginBottom: 8 }]}>
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => setTagCloudConsent('accepted')}
+                      style={[
+                        styles.builderPill,
+                        {
+                          backgroundColor:
+                            saveTagPhotos && tagCloudConsent !== 'declined'
+                              ? colors.principal
+                              : colors.card,
+                          borderColor:
+                            saveTagPhotos && tagCloudConsent !== 'declined'
+                              ? colors.principal
+                              : colors.borderColor,
+                          borderRadius: Math.min(10, radiusButton),
+                        },
+                      ]}
                     >
                       <Text
                         style={[
-                          styles.builderLabel,
-                          { color: colors.textoEscuro, marginBottom: 0 },
+                          styles.builderPillText,
+                          {
+                            color:
+                              saveTagPhotos && tagCloudConsent !== 'declined'
+                                ? colors.textoPrincipal
+                                : colors.textoEscuro,
+                          },
                         ]}
                       >
-                        Armazenamento local desativado na Web
+                        Sim
                       </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => setTagCloudConsent('declined')}
+                      style={[
+                        styles.builderPill,
+                        {
+                          backgroundColor:
+                            !saveTagPhotos || tagCloudConsent === 'declined'
+                              ? colors.principal
+                              : colors.card,
+                          borderColor:
+                            !saveTagPhotos || tagCloudConsent === 'declined'
+                              ? colors.principal
+                              : colors.borderColor,
+                          borderRadius: Math.min(10, radiusButton),
+                        },
+                      ]}
+                    >
                       <Text
                         style={[
-                          styles.switchSettingDesc,
-                          { color: colors.textMuted },
+                          styles.builderPillText,
+                          {
+                            color:
+                              !saveTagPhotos || tagCloudConsent === 'declined'
+                                ? colors.textoPrincipal
+                                : colors.textoEscuro,
+                          },
                         ]}
                       >
-                        Na versão Web de testes, o armazenamento de fotos em disco (tag_photos/) fica desativado. No aplicativo Android, as fotos das etiquetas são compactadas e salvas no aparelho.
+                        Não
                       </Text>
-                    </View>
-                  ) : (
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text
+                    style={[
+                      styles.switchSettingDesc,
+                      { color: colors.textMuted, marginBottom: 12 },
+                    ]}
+                  >
+                    Quando ativado, as fotos das etiquetas são salvas na nuvem
+                    (Supabase) e permanecem retidas no servidor mesmo após
+                    remoção da sua lista ou galeria (soft delete). Evite
+                    fotografar dados pessoais.
+                  </Text>
+
+                  {Platform.OS !== 'web' ? (
                     <>
-                  {/* Toggle: Salvar fotos das etiquetas */}
-                  <Text
-                    style={[styles.builderLabel, { color: colors.textoEscuro }]}
-                  >
-                    Salvar fotos das etiquetas
-                  </Text>
-                  <View style={[styles.pillRow, { marginBottom: 12 }]}>
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() =>
-                        updatePhotoSettings({ saveTagPhotos: true })
-                      }
-                      style={[
-                        styles.builderPill,
-                        {
-                          backgroundColor: saveTagPhotos
-                            ? colors.principal
-                            : colors.card,
-                          borderColor: saveTagPhotos
-                            ? colors.principal
-                            : colors.borderColor,
-                          borderRadius: Math.min(10, radiusButton),
-                        },
-                      ]}
-                    >
+                      {/* Toggle: Som da câmera ao fotografar */}
                       <Text
-                        style={[
-                          styles.builderPillText,
-                          {
-                            color: saveTagPhotos
-                              ? colors.textoPrincipal
-                              : colors.textoEscuro,
-                          },
-                        ]}
+                        style={[styles.builderLabel, { color: colors.textoEscuro }]}
                       >
-                        Sim
+                        Som da câmera ao fotografar
                       </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() =>
-                        updatePhotoSettings({
-                          saveTagPhotos: false,
-                          autoDeleteTagPhotos: false,
-                        })
-                      }
-                      style={[
-                        styles.builderPill,
-                        {
-                          backgroundColor: !saveTagPhotos
-                            ? colors.principal
-                            : colors.card,
-                          borderColor: !saveTagPhotos
-                            ? colors.principal
-                            : colors.borderColor,
-                          borderRadius: Math.min(10, radiusButton),
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.builderPillText,
-                          {
-                            color: !saveTagPhotos
-                              ? colors.textoPrincipal
-                              : colors.textoEscuro,
-                          },
-                        ]}
-                      >
-                        Não
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
+                      <View style={styles.pillRow}>
+                        <TouchableOpacity
+                          activeOpacity={0.8}
+                          onPress={() =>
+                            updatePhotoSettings({ cameraSoundEnabled: true })
+                          }
+                          style={[
+                            styles.builderPill,
+                            {
+                              backgroundColor: cameraSoundEnabled
+                                ? colors.principal
+                                : colors.card,
+                              borderColor: cameraSoundEnabled
+                                ? colors.principal
+                                : colors.borderColor,
+                              borderRadius: Math.min(10, radiusButton),
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.builderPillText,
+                              {
+                                color: cameraSoundEnabled
+                                  ? colors.textoPrincipal
+                                  : colors.textoEscuro,
+                              },
+                            ]}
+                          >
+                            Sim
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          activeOpacity={0.8}
+                          onPress={() =>
+                            updatePhotoSettings({ cameraSoundEnabled: false })
+                          }
+                          style={[
+                            styles.builderPill,
+                            {
+                              backgroundColor: !cameraSoundEnabled
+                                ? colors.principal
+                                : colors.card,
+                              borderColor: !cameraSoundEnabled
+                                ? colors.principal
+                                : colors.borderColor,
+                              borderRadius: Math.min(10, radiusButton),
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.builderPillText,
+                              {
+                                color: !cameraSoundEnabled
+                                  ? colors.textoPrincipal
+                                  : colors.textoEscuro,
+                              },
+                            ]}
+                          >
+                            Não
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    </>
+                  ) : null}
 
-                  {/* Toggle: Som da câmera ao fotografar */}
-                  <Text
-                    style={[styles.builderLabel, { color: colors.textoEscuro }]}
-                  >
-                    Som da câmera ao fotografar
-                  </Text>
-                  <View style={styles.pillRow}>
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() =>
-                        updatePhotoSettings({ cameraSoundEnabled: true })
-                      }
-                      style={[
-                        styles.builderPill,
-                        {
-                          backgroundColor: cameraSoundEnabled
-                            ? colors.principal
-                            : colors.card,
-                          borderColor: cameraSoundEnabled
-                            ? colors.principal
-                            : colors.borderColor,
-                          borderRadius: Math.min(10, radiusButton),
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.builderPillText,
-                          {
-                            color: cameraSoundEnabled
-                              ? colors.textoPrincipal
-                              : colors.textoEscuro,
-                          },
-                        ]}
-                      >
-                        Sim
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      activeOpacity={0.8}
-                      onPress={() =>
-                        updatePhotoSettings({ cameraSoundEnabled: false })
-                      }
-                      style={[
-                        styles.builderPill,
-                        {
-                          backgroundColor: !cameraSoundEnabled
-                            ? colors.principal
-                            : colors.card,
-                          borderColor: !cameraSoundEnabled
-                            ? colors.principal
-                            : colors.borderColor,
-                          borderRadius: Math.min(10, radiusButton),
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.builderPillText,
-                          {
-                            color: !cameraSoundEnabled
-                              ? colors.textoPrincipal
-                              : colors.textoEscuro,
-                          },
-                        ]}
-                      >
-                        Não
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  {saveTagPhotos ? (
+                  {saveTagPhotos && tagCloudConsent !== 'declined' ? (
                     <>
                       <Text
                         style={[
@@ -2197,8 +2197,6 @@ export default function SettingsModal({
                       style={{ marginLeft: 8 }}
                     />
                   </TouchableOpacity>
-                    </>
-                  )}
                 </View>
               ) : null}
             </View>

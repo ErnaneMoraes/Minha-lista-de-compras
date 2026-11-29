@@ -623,7 +623,12 @@ export default function CameraCaptureModal({
   onClose,
   onConfirmImage,
 }) {
-  const { colors, cameraSoundEnabled } = useAppSettings();
+  const {
+    colors,
+    cameraSoundEnabled,
+    saveTagPhotos,
+    tagCloudConsent,
+  } = useAppSettings();
   const insets = useSafeAreaInsets();
 
   // Safe top padding so Android status bar never clips the header
@@ -1237,6 +1242,19 @@ export default function CameraCaptureModal({
                   </View>
                 </View>
 
+                <View style={styles.privacyStrip}>
+                  <FontAwesome6
+                    name="shield-halved"
+                    size={11}
+                    color="#94A3B8"
+                  />
+                  <Text style={styles.privacyStripText} numberOfLines={2}>
+                    {saveTagPhotos && tagCloudConsent === 'accepted'
+                      ? 'Fotos salvas na nuvem (retidas no servidor mesmo após exclusão). Evite dados pessoais.'
+                      : 'Modo somente leitura local — foto não enviada à nuvem.'}
+                  </Text>
+                </View>
+
                 <View
                   style={[
                     styles.cameraControlsBar,
@@ -1784,6 +1802,24 @@ const styles = StyleSheet.create({
   },
   cameraPreview: {
     flex: 1,
+  },
+  privacyStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  privacyStripText: {
+    color: '#CBD5E1',
+    fontSize: 10.5,
+    lineHeight: 14,
+    textAlign: 'center',
+    flexShrink: 1,
   },
   cameraOverlay: {
     flex: 1,
