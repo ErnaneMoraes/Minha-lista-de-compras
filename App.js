@@ -29,6 +29,10 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { FontAwesome6 } from '@expo/vector-icons';
 import { AppColors } from './components/StyleSheet/Colors';
 import {
+  HeaderIconButton,
+  HeaderSyncButton,
+} from './components/common/HeaderActionButtons';
+import {
   AppSettingsProvider,
   useAppSettings,
 } from './src/context/AppSettingsContext';
@@ -61,21 +65,20 @@ function HeaderMainTabActions() {
   const navigation = useNavigation();
   const headerFg = colors.headerText || colors.textoPrincipal;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 4 }}>
-      <TouchableOpacity
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 6, gap: 4 }}>
+      <HeaderSyncButton />
+      <HeaderIconButton
+        iconName="photo-film"
+        color={headerFg}
         onPress={() => navigation.navigate('GaleriaEtiquetas')}
-        style={{ paddingHorizontal: 10, paddingVertical: 8 }}
         accessibilityLabel="Abrir Galeria de Etiquetas"
-      >
-        <FontAwesome6 name="photo-film" size={18} color={headerFg} />
-      </TouchableOpacity>
-      <TouchableOpacity
+      />
+      <HeaderIconButton
+        iconName="gear"
+        color={headerFg}
         onPress={openSettings}
-        style={{ paddingHorizontal: 10, paddingVertical: 8 }}
         accessibilityLabel="Abrir Configurações"
-      >
-        <FontAwesome6 name="gear" size={19} color={headerFg} />
-      </TouchableOpacity>
+      />
     </View>
   );
 }
@@ -84,13 +87,15 @@ function HeaderSettingsButton() {
   const { openSettings, colors } = useAppSettings();
   const headerFg = colors.headerText || colors.textoPrincipal;
   return (
-    <TouchableOpacity
-      onPress={openSettings}
-      style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-      accessibilityLabel="Abrir Configurações"
-    >
-      <FontAwesome6 name="gear" size={19} color={headerFg} />
-    </TouchableOpacity>
+    <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 6, gap: 4 }}>
+      <HeaderSyncButton />
+      <HeaderIconButton
+        iconName="gear"
+        color={headerFg}
+        onPress={openSettings}
+        accessibilityLabel="Abrir Configurações"
+      />
+    </View>
   );
 }
 

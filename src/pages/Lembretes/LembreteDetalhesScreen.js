@@ -17,6 +17,10 @@ import CancelButton from '../../../components/common/Buttons/CancelButton';
 import SaveButton from '../../../components/common/Buttons/SaveButton';
 import ConfirmModal from '../../../components/modals/ShoppingModals/ConfirmModal';
 import ItemFormModal from '../../../components/modals/ShoppingModals/ItemFormModal';
+import {
+  HeaderIconButton,
+  HeaderSyncButton,
+} from '../../../components/common/HeaderActionButtons';
 import { useAppSettings } from '../../context/AppSettingsContext';
 import {
   getReminderListById,
@@ -338,29 +342,19 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
       ),
       headerRight: () => (
         <View style={localStyles.headerRightRow}>
-          <TouchableOpacity
+          <HeaderSyncButton />
+          <HeaderIconButton
+            iconName="pen-to-square"
+            color={colors.textoPrincipal}
             onPress={() => setIsRenameModalVisible(true)}
-            style={localStyles.headerIconBtn}
             accessibilityLabel="Editar nome da lista de lembretes"
-          >
-            <FontAwesome6
-              name="pen-to-square"
-              size={16}
-              color={colors.textoPrincipal}
-            />
-          </TouchableOpacity>
-
-          <TouchableOpacity
+          />
+          <HeaderIconButton
+            iconName="gear"
+            color={colors.textoPrincipal}
             onPress={openSettings}
-            style={localStyles.headerIconBtn}
             accessibilityLabel="Abrir Configurações"
-          >
-            <FontAwesome6
-              name="gear"
-              size={17}
-              color={colors.textoPrincipal}
-            />
-          </TouchableOpacity>
+          />
         </View>
       ),
     });

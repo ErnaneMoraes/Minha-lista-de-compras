@@ -63,26 +63,26 @@ import {
 const EXPORT_OPTIONS = [
   {
     type: 'all_zip',
-    title: 'Backup Completo (.zip)',
-    desc: 'Inclui listas, histórico, lembretes (backup.json) e todas as fotos das etiquetas compactadas.',
+    title: 'Backup Completo',
+    desc: 'Inclui suas listas, histórico, lembretes e todas as fotos das etiquetas.',
     icon: 'file-zipper',
   },
   {
     type: 'photos_zip',
-    title: 'Apenas Fotos das Etiquetas (.zip)',
-    desc: 'Exporta todas as fotos salvas das etiquetas com o manifesto dos produtos.',
+    title: 'Apenas Fotos das Etiquetas',
+    desc: 'Exporta todas as fotos salvas das etiquetas junto com os dados dos produtos.',
     icon: 'images',
   },
   {
     type: 'lists',
-    title: 'Apenas Listas de Compras (.json)',
-    desc: 'Arquivo .json leve apenas com suas listas de compras e histórico para relatórios.',
+    title: 'Apenas Listas de Compras',
+    desc: 'Arquivo leve apenas com suas listas de compras e histórico para relatórios.',
     icon: 'cart-shopping',
   },
   {
     type: 'reminders',
-    title: 'Apenas Lembretes (.json)',
-    desc: 'Arquivo .json leve apenas com suas listas de lembretes reutilizáveis.',
+    title: 'Apenas Lembretes',
+    desc: 'Arquivo leve apenas com suas listas de lembretes reutilizáveis.',
     icon: 'clipboard-check',
   },
 ];
@@ -126,6 +126,7 @@ export default function SettingsModal({
     radiusButton,
     borderWidth,
     isSettingsVisible,
+    isSyncModalVisible,
     syncState,
     setThemeId,
     updatePhotoSettings,
@@ -133,10 +134,11 @@ export default function SettingsModal({
     setSimplifiedItemForm,
     notifyDataRestored,
     closeSettings,
+    openSyncModal,
+    closeSyncModal,
   } = useAppSettings();
 
   const [expandedSection, setExpandedSection] = useState(null); // null | 'themes' | 'photos' | 'backup' | 'support'
-  const [isSyncModalVisible, setIsSyncModalVisible] = useState(false);
   const [isPrivacyModalVisible, setIsPrivacyModalVisible] = useState(false);
   const [isHelpModalVisible, setIsHelpModalVisible] = useState(false);
   const [isAboutModalVisible, setIsAboutModalVisible] = useState(false);
@@ -1412,7 +1414,7 @@ export default function SettingsModal({
             {/* 0. DESTAQUE: SINCRONIZAR APP (QR CODE REALTIME SEM LOGIN) */}
             <TouchableOpacity
               activeOpacity={0.85}
-              onPress={() => setIsSyncModalVisible(true)}
+              onPress={openSyncModal}
               style={[
                 styles.accordionCard,
                 {
@@ -1961,9 +1963,9 @@ export default function SettingsModal({
                       { color: colors.textMuted, marginBottom: 6 },
                     ]}
                   >
-                    Fotos autorizadas são salvas na nuvem e permanecem retidas no
-                    servidor mesmo após exclusão no app (soft delete). Evite
-                    fotografar dados pessoais.
+                    Fotos autorizadas são salvas na nuvem e continuam guardadas
+                    lá mesmo após você apagá-las no app. Evite fotografar dados
+                    pessoais.
                   </Text>
 
                   <TouchableOpacity
@@ -2304,7 +2306,7 @@ export default function SettingsModal({
                     ]}
                     numberOfLines={1}
                   >
-                    Exportar e restaurar arquivos .zip e .json
+                    Exportar e restaurar arquivos de backup
                   </Text>
                 </View>
                 <FontAwesome6
@@ -2328,7 +2330,7 @@ export default function SettingsModal({
                     ]}
                   >
                     Exporte tudo, apenas suas listas de compras ou apenas seus
-                    lembretes, e restaure arquivos JSON com detecção automática.
+                    lembretes, e restaure seus arquivos com detecção automática.
                   </Text>
 
                   {backupMessage ? (
@@ -2765,7 +2767,7 @@ export default function SettingsModal({
                     ]}
                     numberOfLines={1}
                   >
-                    Listas locais, nuvem das etiquetas (soft delete) e QR Code
+                    Listas no aparelho, fotos na nuvem e QR Code
                   </Text>
                 </View>
                 <FontAwesome6
@@ -4040,7 +4042,7 @@ export default function SettingsModal({
       </Modal>
       <SyncAppModal
         visible={isSyncModalVisible}
-        onClose={() => setIsSyncModalVisible(false)}
+        onClose={closeSyncModal}
       />
       <PrivacyPolicyModal
         visible={isPrivacyModalVisible}

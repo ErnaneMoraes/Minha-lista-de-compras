@@ -26,6 +26,10 @@ import * as LegacyFileSystem from 'expo-file-system/legacy';
 import CameraCaptureModal from '../../../components/modals/ShoppingModals/CameraCaptureModal';
 import WebCameraCaptureModal from '../../../components/modals/ShoppingModals/WebCameraCaptureModal';
 import NativeOcrBridge from '../../../components/common/NativeOcrBridge';
+import {
+  HeaderIconButton,
+  HeaderSyncButton,
+} from '../../../components/common/HeaderActionButtons';
 import { recognizeShelfLabel } from '../../services/labelOcr';
 import { identificarProdutoDaEtiqueta } from '../../services/productLookupService';
 import {
@@ -39,6 +43,7 @@ import {
   updateTagPhotoAuditMetadata,
 } from '../../services/tagPhotoService';
 import { useAppSettings } from '../../context/AppSettingsContext';
+import { getListOriginInfo } from '../../services/syncService';
 import {
   getListById,
   updateListDetails,
@@ -276,6 +281,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     setTagCloudConsent,
     openSettings,
     notifyDataRestored,
+    syncState,
     dataVersion,
   } = useAppSettings();
 
@@ -348,6 +354,10 @@ export default function ListaDetalhesScreen({ route, navigation }) {
   useEffect(() => {
     if (!list) return;
     const isCompleted = Boolean(list.completed);
+    const originInfo = getListOriginInfo(list, syncState);
+    const headerSubtitle = originInfo
+      ? `${formatListDateLabel(list)} • ${originInfo.label}`
+      : formatListDateLabel(list);
 
     navigation.setOptions({
       title: list.name,
@@ -386,24 +396,20 @@ export default function ListaDetalhesScreen({ route, navigation }) {
             numberOfLines={1}
             ellipsizeMode="tail"
           >
-            {formatListDateLabel(list)}
+            {headerSubtitle}
           </Text>
         </View>
       ),
       headerRight: () => (
         <View style={localStyles.headerRightRow}>
+          <HeaderSyncButton />
           {!isCompleted ? (
-            <TouchableOpacity
+            <HeaderIconButton
+              iconName="pen-to-square"
+              color={colors.textoPrincipal}
               onPress={() => setIsBudgetModalVisible(true)}
-              style={localStyles.headerIconBtn}
               accessibilityLabel="Editar lista, orçamento e data"
-            >
-              <FontAwesome6
-                name="pen-to-square"
-                size={16}
-                color={colors.textoPrincipal}
-              />
-            </TouchableOpacity>
+            />
           ) : null}
 
           {!isCompleted ? (
@@ -450,21 +456,16 @@ export default function ListaDetalhesScreen({ route, navigation }) {
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity
+          <HeaderIconButton
+            iconName="gear"
+            color={colors.textoPrincipal}
             onPress={openSettings}
-            style={localStyles.headerIconBtn}
             accessibilityLabel="Abrir Configurações"
-          >
-            <FontAwesome6
-              name="gear"
-              size={17}
-              color={colors.textoPrincipal}
-            />
-          </TouchableOpacity>
+          />
         </View>
       ),
     });
-  }, [list, colors, navigation, openSettings]);
+  }, [list, colors, navigation, openSettings, syncState]);
 
   const processLabelImage = async ({ uri, base64, barcode: nativeBarcode = '' }) => {
     if (!uri) return;

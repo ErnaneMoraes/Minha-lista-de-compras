@@ -12,6 +12,7 @@ import globalStyles from '../../../components/StyleSheet/Styles';
 import ListFormModal from '../../../components/modals/ShoppingModals/ListFormModal';
 import ConfirmModal from '../../../components/modals/ShoppingModals/ConfirmModal';
 import { useAppSettings } from '../../context/AppSettingsContext';
+import { getListOriginInfo } from '../../services/syncService';
 import {
   loadLists,
   createList,
@@ -39,6 +40,7 @@ export default function ListasScreen({ navigation }) {
     radiusButton,
     borderWidth,
     dataVersion,
+    syncState,
     notifyDataRestored,
   } = useAppSettings();
   const [lists, setLists] = useState([]);
@@ -195,6 +197,7 @@ export default function ListasScreen({ navigation }) {
   const renderListCard = ({ item }) => {
     const stats = calculateListStats(item);
     const dateLabel = formatListDateLabel(item);
+    const originInfo = getListOriginInfo(item, syncState);
     const isCompleted = Boolean(item.completed);
     const isSelected = selectedIds.includes(item.id);
 
@@ -306,6 +309,35 @@ export default function ListasScreen({ navigation }) {
               <Text style={[localStyles.dateText, { color: colors.textMuted }]}>
                 {dateLabel}
               </Text>
+              {originInfo ? (
+                <View
+                  style={[
+                    localStyles.originBadge,
+                    {
+                      backgroundColor: originInfo.isOwn
+                        ? colors.verdeSuave
+                        : colors.surfaceMuted,
+                      borderColor: originInfo.isOwn
+                        ? colors.principal
+                        : colors.borderColor,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      localStyles.originBadgeText,
+                      {
+                        color: originInfo.isOwn
+                          ? colors.principal
+                          : colors.textoEscuro,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {originInfo.label}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             {stats.budget > 0 ? (
@@ -896,10 +928,23 @@ const localStyles = StyleSheet.create({
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+  },
+  originBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  originBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   dateText: {
     fontSize: 12,
-    marginLeft: 6,
+    marginLeft: 2,
   },
   budgetRow: {
     flexDirection: 'row',

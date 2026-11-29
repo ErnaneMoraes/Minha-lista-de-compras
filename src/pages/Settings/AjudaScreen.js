@@ -57,12 +57,12 @@ export const HELP_SECTIONS = [
         text: 'O leitor geométrico reconhece preços grandes com centavos sobrescritos (como cartazes e etiquetas "DE / POR"), prioriza automaticamente valores de "POR:", "À VISTA" e "TOTAL", e ignora preços riscados ("DE:"), valores por 100g/quilo ("VALOR 100GR", "R$/kg"), "P/ não cooperado", tara, peso e impostos (IBPT).',
       },
       {
-        label: 'Identificação Híbrida (GS1 Brasil) e Ícone de Origem:',
-        text: 'A consulta online ocorre exclusivamente quando um código de barras comercial brasileiro válido (EAN-13 789/790 ou EAN-8) é lido pela câmera, consultando o Open Food Facts e, automaticamente em caso de itens não-alimentícios (HTTP 404), o Open Products Facts. O ícone discreto no canto inferior esquerdo da foto indica a origem: globo (API online, ~1 KB), raio (Cache Local instantâneo) ou câmera (Leitura Local 100% offline por OCR). O preço vem sempre direto da etiqueta fotografada.',
+        label: 'Identificação automática do produto:',
+        text: 'A consulta online acontece apenas quando um código de barras brasileiro válido é lido pela câmera, buscando o nome em catálogos públicos de alimentos e produtos gerais. O ícone discreto no canto inferior esquerdo da foto indica como o item foi identificado: globo (consulta online), raio (memória rápida do aparelho) ou câmera (leitura direta da etiqueta, 100% sem internet). O preço vem sempre direto da etiqueta fotografada.',
       },
       {
-        label: 'Uso na versão Web de testes (navegador):',
-        text: 'Leitura rápida otimizada no app Android. Na versão Web de testes, digite o nome ou EAN manualmente (com suporte a ditado por voz em navegadores compatíveis e download direto de backups .json/.zip).',
+        label: 'Uso no navegador (versão Web):',
+        text: 'A leitura rápida pela câmera é otimizada no app Android. No navegador, você pode digitar o nome ou usar o microfone para ditar os produtos, além de baixar e restaurar seus backups diretamente.',
       },
     ],
   },
@@ -92,7 +92,7 @@ export const HELP_SECTIONS = [
   {
     id: 'reports',
     icon: 'chart-pie',
-    title: '4. Resumo de Gastos e Backup (.json)',
+    title: '4. Resumo de Gastos e Backup',
     steps: [
       {
         label: 'Acompanhar gastos por período:',
@@ -103,12 +103,12 @@ export const HELP_SECTIONS = [
         text: 'Alterne entre o gráfico de Barras (evolução dos gastos) e o gráfico de Pizza (distribuição detalhada por categoria).',
       },
       {
-        label: 'Exportar Backup (.zip e .json):',
-        text: 'Abra Configurações > Backup de Dados > "Exportar Dados (Backup)". Você pode gerar um Backup Completo (.zip com listas, lembretes e fotos), Apenas Fotos das Etiquetas (.zip) ou arquivos leves .json de Listas de Compras ou Lembretes.',
+        label: 'Exportar Backup:',
+        text: 'Abra Configurações > Backup de Dados > "Exportar Dados (Backup)". Você pode gerar um Backup Completo (com listas, lembretes e fotos), Apenas Fotos das Etiquetas ou arquivos leves só com Listas de Compras ou Lembretes.',
       },
       {
         label: 'Importar e Compartilhar:',
-        text: 'Para restaurar, use "Importar Backup (Restaurar)" nas Configurações ou abra diretamente um arquivo .zip ou .json recebido no celular usando "Abrir com... Minha Lista de Compras".',
+        text: 'Para restaurar, use "Importar Backup (Restaurar)" nas Configurações ou abra diretamente um arquivo de backup recebido no celular usando "Abrir com... Minha Lista de Compras".',
       },
     ],
   },
@@ -118,8 +118,8 @@ export const HELP_SECTIONS = [
     title: '5. Fotos das Etiquetas e Galeria',
     steps: [
       {
-        label: 'Salvamento compactado e sincronizado (Android e Web):',
-        text: 'Quando ativado, cada etiqueta fotografada é compactada em JPEG leve (~800px, qualidade 0.75) e salva no Supabase Storage (com fallback local caso esteja sem internet), funcionando tanto no aplicativo Android quanto na versão Web.',
+        label: 'Salvamento leve e sincronizado (Android e Web):',
+        text: 'Quando ativado, cada etiqueta fotografada é salva em formato leve na nuvem (e no aparelho quando estiver sem internet), funcionando tanto no aplicativo Android quanto na versão Web.',
       },
       {
         label: 'Ver foto direto no item:',
@@ -130,8 +130,8 @@ export const HELP_SECTIONS = [
         text: 'Em Configurações > Fotos das Etiquetas, você pode ativar a limpeza automática após 30, 60, 90 ou 120 dias para manter o aparelho sempre leve.',
       },
       {
-        label: 'Galeria de Etiquetas, Backup .zip e Exclusão de Dados:',
-        text: 'Na Galeria de Etiquetas você busca por produto, filtra por data/mês e gerencia suas fotos. No Backup Completo (.zip) ou de Apenas Fotos (.zip), todas as imagens vão compactadas e são restauradas automaticamente. Em Configurações > Excluir Dados, você pode limpar apenas fotos, listas, lembretes ou zerar completamente o app (incluindo cache de produtos e logs de diagnóstico) com atalho para fazer backup antes. Você também pode acompanhar o Histórico de Atualizações em Configurações > Sobre.',
+        label: 'Galeria de Etiquetas, Backup e Exclusão de Dados:',
+        text: 'Na Galeria de Etiquetas você busca por produto, filtra por data/mês e gerencia suas fotos. No Backup Completo ou de Apenas Fotos, todas as imagens vão compactadas e são restauradas automaticamente. Em Configurações > Excluir Dados, você pode limpar apenas fotos, listas, lembretes ou zerar completamente o app com atalho para fazer backup antes. Você também pode acompanhar as novidades em Configurações > Sobre.',
       },
     ],
   },

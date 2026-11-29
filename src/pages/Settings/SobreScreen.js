@@ -266,8 +266,7 @@ export default function SobreScreen() {
             <Text style={[styles.cardBody, { color: colors.textMuted }]}>
               Você tem autonomia total sobre seus dados: exporte backups
               completos ou parciais (apenas listas de compras ou apenas
-              lembretes) em arquivos <Text style={{ fontWeight: 'bold' }}>.json</Text>,
-              importe diretamente pelo Android usando a opção{' '}
+              lembretes), importe diretamente pelo Android usando a opção{' '}
               <Text style={{ fontWeight: 'bold', color: colors.textoEscuro }}>
                 "Abrir com..."
               </Text>{' '}

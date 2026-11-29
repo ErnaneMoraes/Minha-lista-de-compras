@@ -152,9 +152,9 @@ export default function PrivacyPolicyModal({ visible, onClose }) {
                 </Text>
               </View>
               <Text style={[styles.sectionText, { color: colors.textMuted }]}>
-                Quando autorizadas por você, as fotos das etiquetas são enviadas
-                ao Supabase para manter sua Galeria sincronizada e ajudar a
-                melhorar o reconhecimento de produtos e preços.
+                Quando autorizadas por você, as fotos das etiquetas são salvas
+                na nuvem para manter sua Galeria sincronizada e ajudar a melhorar
+                o reconhecimento de produtos e preços.
               </Text>
               <Text
                 style={[
@@ -162,10 +162,10 @@ export default function PrivacyPolicyModal({ visible, onClose }) {
                   { color: colors.textoEscuro, marginTop: 6 },
                 ]}
               >
-                <Text style={styles.bold}>Retenção no servidor (Soft Delete):</Text>{' '}
-                mesmo após você excluir uma foto, item ou lista no app (remoção
-                visual imediata), a imagem permanece retida no servidor. Evite
-                fotografar documentos, rostos ou dados pessoais.
+                <Text style={styles.bold}>Cópia mantida na nuvem:</Text>{' '}
+                mesmo após você apagar uma foto, item ou lista no app (que somem
+                da sua tela na hora), a imagem continua guardada com segurança
+                na nuvem. Evite fotografar documentos, rostos ou dados pessoais.
               </Text>
               <Text
                 style={[

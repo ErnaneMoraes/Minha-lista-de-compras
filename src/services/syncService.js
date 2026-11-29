@@ -1,5 +1,6 @@
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { APP_VERSION } from '../constants/appVersion';
 import {
   supabase,
   isSupabaseConfigured,
@@ -193,6 +194,10 @@ function normalizeParticipants(rawList) {
           ? entry.nickname.trim().slice(0, 40)
           : fallbackNick,
       platform,
+      appVersion:
+        typeof entry.appVersion === 'string' && entry.appVersion.trim()
+          ? entry.appVersion.trim()
+          : null,
       joinedAt: entry.joinedAt || new Date().toISOString(),
     });
   }
@@ -214,9 +219,62 @@ function upsertSelfParticipant(
         ? nickname.trim().slice(0, 40)
         : getDefaultDeviceNickname(),
     platform: Platform.OS,
+    appVersion: APP_VERSION,
     joinedAt: joinedAt || new Date().toISOString(),
   });
   return normalized;
+}
+
+export function compareSemver(versionA, versionB) {
+  const parse = (v) =>
+    String(v || '0.0.0')
+      .replace(/^v/i, '')
+      .split('.')
+      .slice(0, 3)
+      .map((n) => parseInt(n, 10) || 0);
+  const a = parse(versionA);
+  const b = parse(versionB);
+  for (let i = 0; i < 3; i += 1) {
+    if ((a[i] || 0) < (b[i] || 0)) return -1;
+    if ((a[i] || 0) > (b[i] || 0)) return 1;
+  }
+  return 0;
+}
+
+export function checkSyncPeerVersions(
+  participants = [],
+  selfDeviceId = null,
+  localVersion = APP_VERSION
+) {
+  const list = Array.isArray(participants) ? participants : [];
+  for (const peer of list) {
+    if (!peer || !peer.deviceId || peer.deviceId === selfDeviceId) continue;
+    if (!peer.appVersion) continue;
+    const cmp = compareSemver(localVersion, peer.appVersion);
+    const peerName = peer.nickname || 'Outro aparelho';
+    if (cmp < 0) {
+      return {
+        hasMismatch: true,
+        localIsOlder: true,
+        remoteIsOlder: false,
+        warningMessage: `Atenção: este aparelho está em uma versão mais antiga (v${localVersion}) do que o aparelho de ${peerName} (v${peer.appVersion}). Atualize o aplicativo para evitar incompatibilidades.`,
+      };
+    }
+    if (cmp > 0) {
+      return {
+        hasMismatch: true,
+        localIsOlder: false,
+        remoteIsOlder: true,
+        warningMessage: `Atenção: o aparelho de ${peerName} está em uma versão mais antiga (v${peer.appVersion}) que a sua (v${localVersion}). Oriente a atualização para evitar incompatibilidades.`,
+      };
+    }
+  }
+  return {
+    hasMismatch: false,
+    localIsOlder: false,
+    remoteIsOlder: false,
+    warningMessage: '',
+  };
 }
 
 function getEntityTimestampMs(entity) {
@@ -344,6 +402,7 @@ let syncState = {
   lastError: '',
   lastErrorDetail: '',
   peerDisconnectedNotice: '',
+  versionWarning: '',
   isConfigured: isSupabaseConfigured(),
 };
 
@@ -371,11 +430,24 @@ function notifyStatusListeners() {
 }
 
 function updateSyncState(partial) {
-  syncState = {
+  const next = {
     ...syncState,
     ...partial,
     isConfigured: isSupabaseConfigured(),
   };
+  if (partial.participants !== undefined || partial.isLinked !== undefined) {
+    if (next.isLinked) {
+      const check = checkSyncPeerVersions(
+        next.participants,
+        next.deviceId,
+        APP_VERSION
+      );
+      next.versionWarning = check.warningMessage;
+    } else {
+      next.versionWarning = '';
+    }
+  }
+  syncState = next;
   notifyStatusListeners();
 }
 
@@ -449,14 +521,27 @@ export async function setDeviceNickname(rawNickname) {
   return clean;
 }
 
-async function readCurrentLocalSnapshot() {
+async function readCurrentLocalSnapshot(deviceId = null, nickname = '') {
   const [shoppingLists, reminders, history] = await Promise.all([
     loadLists(),
     loadReminderLists(),
     loadHistory(),
   ]);
+  const resolvedDeviceId = deviceId || syncState.deviceId || null;
+  const resolvedNickname = nickname || syncState.nickname || '';
+  const stampedLists = resolvedDeviceId
+    ? shoppingLists.map((list) =>
+        list?.createdByDeviceId
+          ? list
+          : {
+              ...list,
+              createdByDeviceId: resolvedDeviceId,
+              createdByNickname: resolvedNickname,
+            }
+      )
+    : shoppingLists;
   return {
-    shoppingLists,
+    shoppingLists: stampedLists,
     reminders,
     history,
     updatedAt: new Date().toISOString(),
@@ -823,7 +908,8 @@ async function pushLocalSnapshotToRoom(
   try {
     const deviceId = await getOrCreateDeviceId();
     const nickname = await getDeviceNickname();
-    const snapshot = overrideSnapshot || (await readCurrentLocalSnapshot());
+    const snapshot =
+      overrideSnapshot || (await readCurrentLocalSnapshot(deviceId, nickname));
     const nowIso = new Date().toISOString();
 
     const participants = Array.isArray(payloadMeta?.participants)
@@ -1072,7 +1158,7 @@ export async function startSharingRoom(rawNickname) {
   if (!supabase) {
     const configErrMsg = getSupabaseConfigError();
     const detail =
-      'Variáveis EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY não encontradas neste build.';
+      'A sincronização em nuvem não está disponível nesta versão do aplicativo.';
     console.error('[SyncService] startSharingRoom config error:', detail);
     updateSyncState({
       status: 'error',
@@ -1165,14 +1251,14 @@ export async function joinSyncRoom(rawInput, rawNickname) {
   if (!roomId) {
     throw createSyncError(
       'Código QR inválido. Use um QR Code gerado em "Sincronizar App > Compartilhar QR Code".',
-      `Entrada não corresponde a um UUID válido: "${String(rawInput || '').slice(0, 60)}"`
+      'O código informado não é um código de sincronização válido.'
     );
   }
 
   if (!supabase) {
     const configErrMsg = getSupabaseConfigError();
     const detail =
-      'Variáveis EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_ANON_KEY não encontradas neste build.';
+      'A sincronização em nuvem não está disponível nesta versão do aplicativo.';
     console.error('[SyncService] joinSyncRoom config error:', detail);
     throw createSyncError(configErrMsg, detail, 'SUPABASE_NOT_CONFIGURED');
   }
@@ -1231,7 +1317,7 @@ export async function joinSyncRoom(rawInput, rawNickname) {
     }
   );
 
-  const localSnap = await readCurrentLocalSnapshot();
+  const localSnap = await readCurrentLocalSnapshot(deviceId, effectiveNickname);
   const merged = mergeSnapshotsOnJoin(localSnap, remoteRow.payload);
 
   await writeSyncedSnapshotSilently(merged);
@@ -1373,7 +1459,7 @@ export async function forceSyncNow() {
         }
       );
 
-      const localSnap = await readCurrentLocalSnapshot();
+      const localSnap = await readCurrentLocalSnapshot(deviceId, effectiveNickname);
       const merged = mergeSnapshotsOnJoin(localSnap, remoteRow.payload);
       await writeSyncedSnapshotSilently(merged);
       if (
@@ -1485,3 +1571,20 @@ export async function unlinkSyncRoom() {
 }
 
 export const unlinkRoom = unlinkSyncRoom;
+
+export function getListOriginInfo(list, activeSyncState) {
+  if (!activeSyncState?.isLinked || !list) return null;
+  const selfId = activeSyncState.deviceId || null;
+  if (!list.createdByDeviceId || !selfId || list.createdByDeviceId === selfId) {
+    return { isOwn: true, label: 'Minha lista' };
+  }
+  const participants = Array.isArray(activeSyncState.participants)
+    ? activeSyncState.participants
+    : [];
+  const peerMatch = participants.find(
+    (p) => p?.deviceId === list.createdByDeviceId
+  );
+  const ownerName =
+    peerMatch?.nickname || list.createdByNickname || 'Outro aparelho';
+  return { isOwn: false, label: `Lista de ${ownerName}` };
+}

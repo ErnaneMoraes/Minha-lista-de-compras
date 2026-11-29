@@ -205,7 +205,7 @@ export default function SyncAppModal({ visible, onClose }) {
           type: 'error',
           text: getSupabaseConfigError(),
           detail:
-            'Variáveis EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY não definidas neste build.',
+            'A sincronização em nuvem não está disponível nesta versão do aplicativo.',
         });
       }
     }
@@ -755,6 +755,41 @@ export default function SyncAppModal({ visible, onClose }) {
                 </Text>
               )}
             </View>
+
+            {syncState?.isLinked && syncState?.versionWarning ? (
+              <View
+                style={[
+                  styles.feedbackBanner,
+                  {
+                    backgroundColor: colors.warningSoft || colors.surfaceMuted,
+                    borderColor: colors.warning || colors.principal,
+                    borderWidth: 1,
+                    borderRadius: Math.min(12, radiusButton),
+                    flexDirection: 'row',
+                    alignItems: 'flex-start',
+                    gap: 8,
+                  },
+                ]}
+              >
+                <FontAwesome6
+                  name="triangle-exclamation"
+                  size={14}
+                  color={colors.warningText || colors.principal}
+                  style={{ marginTop: 2 }}
+                />
+                <Text
+                  style={[
+                    styles.feedbackText,
+                    {
+                      flex: 1,
+                      color: colors.warningText || colors.textoEscuro,
+                    },
+                  ]}
+                >
+                  {syncState.versionWarning}
+                </Text>
+              </View>
+            ) : null}
 
             {effectiveBanner ? (
               <View

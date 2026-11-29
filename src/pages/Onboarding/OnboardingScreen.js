@@ -93,12 +93,12 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
       : { flex: 1 };
 
   const frostedCardBg = darkMode
-    ? 'rgba(30, 41, 59, 0.55)'
-    : 'rgba(226, 232, 240, 0.65)';
-  const frostedCardBorder = 'rgba(148, 163, 184, 0.25)';
+    ? 'rgba(2, 6, 23, 0.86)'
+    : 'rgba(15, 23, 42, 0.74)';
+  const frostedCardBorder = 'rgba(148, 163, 184, 0.22)';
   const webBlurInnerStyle =
     Platform.OS === 'web'
-      ? { filter: 'blur(4px)', userSelect: 'none' }
+      ? { filter: 'blur(6px)', userSelect: 'none' }
       : null;
 
   return (
@@ -220,7 +220,7 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                 <View
                   style={[
                     styles.guidanceInnerRow,
-                    { opacity: isCurrent ? 1 : 0.08 },
+                    { opacity: isCurrent ? 1 : 0.05 },
                     !isCurrent ? webBlurInnerStyle : null,
                   ]}
                 >
@@ -324,7 +324,7 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
           >
             <View
               style={[
-                { opacity: isPhotoStepActive ? 1 : 0.08 },
+                { opacity: isPhotoStepActive ? 1 : 0.05 },
                 !isPhotoStepActive ? webBlurInnerStyle : null,
               ]}
             >
@@ -399,8 +399,9 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                 Salvar fotos das etiquetas na nuvem
               </Text>
               <Text style={[styles.photoSubHint, { color: colors.textMuted }]}>
-                Fotos autorizadas sincronizam na Galeria e ficam retidas no
-                servidor após exclusão no app (soft delete).
+                Quando autorizadas, as fotos sincronizam na sua galeria e
+                continuam guardadas nos servidores mesmo após remoção no
+                aplicativo.
               </Text>
 
               <View style={[styles.choiceRow, { marginBottom: 12 }]}>

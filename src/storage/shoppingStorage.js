@@ -428,6 +428,10 @@ export async function createList(nameOrPayload, maybeBudget = 0, maybeCreatedAt 
       : new Date().toISOString();
 
   const lists = await loadLists();
+  const [storedDeviceId, storedNickname] = await Promise.all([
+    AsyncStorage.getItem('@minha_lista_compras:sync_device_id').catch(() => null),
+    AsyncStorage.getItem('@minha_lista_compras:sync_nickname').catch(() => null),
+  ]);
   const nowIso = new Date().toISOString();
   const newList = {
     id: generateId(),
@@ -439,6 +443,12 @@ export async function createList(nameOrPayload, maybeBudget = 0, maybeCreatedAt 
     updatedAt: nowIso,
     dataEditada: false,
     importedReminderIds: [],
+    ...(storedDeviceId && storedDeviceId.trim()
+      ? { createdByDeviceId: storedDeviceId.trim() }
+      : {}),
+    ...(storedNickname && storedNickname.trim()
+      ? { createdByNickname: storedNickname.trim() }
+      : {}),
     items: [],
   };
   const updated = [newList, ...lists];

@@ -52,6 +52,7 @@ const AppSettingsContext = createContext({
   radiusInput: defaultTheme.shape.radiusInput,
   borderWidth: defaultTheme.shape.borderWidth,
   isSettingsVisible: false,
+  isSyncModalVisible: false,
   dataVersion: 0,
   syncState: getSyncState(),
   setThemeId: async () => {},
@@ -63,11 +64,14 @@ const AppSettingsContext = createContext({
   notifyDataRestored: () => {},
   openSettings: () => {},
   closeSettings: () => {},
+  openSyncModal: () => {},
+  closeSyncModal: () => {},
 });
 
 export function AppSettingsProvider({ children }) {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
+  const [isSyncModalVisible, setIsSyncModalVisible] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
   const [syncState, setSyncState] = useState(() => getSyncState());
 
@@ -238,6 +242,8 @@ export function AppSettingsProvider({ children }) {
 
   const openSettings = useCallback(() => setIsSettingsVisible(true), []);
   const closeSettings = useCallback(() => setIsSettingsVisible(false), []);
+  const openSyncModal = useCallback(() => setIsSyncModalVisible(true), []);
+  const closeSyncModal = useCallback(() => setIsSyncModalVisible(false), []);
 
   const activeTheme = useMemo(
     () => getThemeById(settings.themeId),
@@ -287,6 +293,7 @@ export function AppSettingsProvider({ children }) {
         radiusInput: activeTheme.shape.radiusInput,
         borderWidth: activeTheme.shape.borderWidth,
         isSettingsVisible,
+        isSyncModalVisible,
         dataVersion,
         syncState,
         setThemeId,
@@ -298,6 +305,8 @@ export function AppSettingsProvider({ children }) {
         notifyDataRestored,
         openSettings,
         closeSettings,
+        openSyncModal,
+        closeSyncModal,
       }}
     >
       {children}
