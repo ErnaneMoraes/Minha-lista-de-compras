@@ -848,6 +848,12 @@ export async function deleteItemFromList(listId, itemId) {
     return {
       ...list,
       updatedAt: nowIso,
+      deletedItemIds: {
+        ...(list.deletedItemIds && typeof list.deletedItemIds === 'object'
+          ? list.deletedItemIds
+          : {}),
+        [itemId]: nowIso,
+      },
       items: (list.items || []).filter((item) => item.id !== itemId),
     };
   });
@@ -1100,17 +1106,47 @@ export async function createReminderList(name) {
   const trimmed = String(name || '').trim();
   if (!trimmed) return null;
   const lists = await loadReminderLists();
+  const [storedDeviceId, storedNickname] = await Promise.all([
+    AsyncStorage.getItem('@minha_lista_compras:sync_device_id').catch(() => null),
+    AsyncStorage.getItem('@minha_lista_compras:sync_nickname').catch(() => null),
+  ]);
   const nowIso = new Date().toISOString();
   const newList = {
     id: generateId(),
     name: trimmed,
     createdAt: nowIso,
     updatedAt: nowIso,
+    ...(storedDeviceId && storedDeviceId.trim()
+      ? {
+          ownerDeviceId: storedDeviceId.trim(),
+          createdByDeviceId: storedDeviceId.trim(),
+        }
+      : {}),
+    ...(storedNickname && storedNickname.trim()
+      ? {
+          ownerNickname: storedNickname.trim(),
+          createdByNickname: storedNickname.trim(),
+        }
+      : {}),
     items: [],
   };
   const updated = [newList, ...lists];
   await saveReminderLists(updated);
   return newList;
+}
+
+export async function setReminderSaveLocalCopyOnUnlink(reminderListId, enabled) {
+  const lists = await loadReminderLists();
+  const updated = lists.map((list) =>
+    list.id === reminderListId
+      ? {
+          ...list,
+          saveLocalCopyOnUnlink: Boolean(enabled),
+        }
+      : list
+  );
+  await saveReminderLists(updated, { silentSync: true });
+  return updated.find((l) => l.id === reminderListId) || null;
 }
 
 export async function renameReminderList(reminderListId, newName) {
@@ -1260,6 +1296,12 @@ export async function deleteReminderListItem(reminderListId, itemId) {
     return {
       ...list,
       updatedAt: nowIso,
+      deletedItemIds: {
+        ...(list.deletedItemIds && typeof list.deletedItemIds === 'object'
+          ? list.deletedItemIds
+          : {}),
+        [itemId]: nowIso,
+      },
       items: (list.items || []).filter((item) => item.id !== itemId),
     };
   });

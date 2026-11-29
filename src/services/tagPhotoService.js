@@ -671,6 +671,86 @@ export async function deleteMultipleTagPhotoFiles(photoRefs) {
   await Promise.all(tasks);
 }
 
+/**
+ * LGPD full erasure: permanently removes cloud tag photos uploaded by this deviceId
+ * from Supabase Storage (`etiquetas`) and deletes corresponding rows in `public.tag_photos`,
+ * plus clears local soft-delete ledger and local photo directory.
+ */
+export async function purgeAllCloudTagPhotosForDevice(
+  deviceId,
+  localPhotoRefs = []
+) {
+  const { localFilenames, remotePaths } = normalizePhotoRefs(localPhotoRefs);
+  const pathSet = new Set(remotePaths);
+
+  if (supabase && deviceId) {
+    try {
+      const { data: rowsByDevice } = await supabase
+        .from(SUPABASE_TAG_PHOTOS_TABLE)
+        .select('storage_path')
+        .eq('device_id', deviceId);
+      if (Array.isArray(rowsByDevice)) {
+        rowsByDevice.forEach((row) => {
+          if (row?.storage_path) pathSet.add(row.storage_path);
+        });
+      }
+    } catch {
+      // Ignore if device_id column is not present
+    }
+
+    try {
+      const { data: listed } = await supabase.storage
+        .from(SUPABASE_TAG_BUCKET)
+        .list(deviceId, { limit: 1000 });
+      if (Array.isArray(listed)) {
+        listed.forEach((entry) => {
+          if (entry?.name) pathSet.add(`${deviceId}/${entry.name}`);
+        });
+      }
+    } catch {
+      // Ignore listing error
+    }
+
+    const allRemotePaths = Array.from(pathSet);
+    if (allRemotePaths.length > 0) {
+      const BATCH_SIZE = 100;
+      for (let i = 0; i < allRemotePaths.length; i += BATCH_SIZE) {
+        const chunk = allRemotePaths.slice(i, i + BATCH_SIZE);
+        await supabase.storage
+          .from(SUPABASE_TAG_BUCKET)
+          .remove(chunk)
+          .catch(() => {});
+        await supabase
+          .from(SUPABASE_TAG_PHOTOS_TABLE)
+          .delete()
+          .in('storage_path', chunk)
+          .catch(() => {});
+      }
+    }
+
+    try {
+      await supabase
+        .from(SUPABASE_TAG_PHOTOS_TABLE)
+        .delete()
+        .eq('device_id', deviceId);
+    } catch {
+      // Ignore if device_id column is not present
+    }
+  }
+
+  if (Platform.OS !== 'web' && TAG_PHOTOS_DIR && localFilenames.length > 0) {
+    await Promise.all(
+      localFilenames.map((filename) =>
+        LegacyFileSystem.deleteAsync(`${TAG_PHOTOS_DIR}${filename}`, {
+          idempotent: true,
+        }).catch(() => {})
+      )
+    );
+  }
+
+  await AsyncStorage.removeItem(SOFT_DELETED_TAG_PATHS_KEY).catch(() => {});
+}
+
 export async function listSupabaseTagPhotos() {
   if (!supabase) return [];
 

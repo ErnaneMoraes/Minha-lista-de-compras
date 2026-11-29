@@ -27,15 +27,15 @@ const GUIDANCE_STEPS = [
   },
   {
     key: 'gallery',
-    icon: 'file-zipper',
-    title: 'Galeria e Backup Completo (.zip)',
-    desc: 'Visualize as etiquetas capturadas na Galeria e exporte ou restaure todas as suas listas, histórico e fotos em arquivo .zip.',
+    icon: 'images',
+    title: 'Galeria e Backup Completo',
+    desc: 'Veja as etiquetas fotografadas na Galeria e exporte ou restaure suas listas, histórico e fotos quando precisar.',
   },
   {
-    key: 'privacy',
-    icon: 'shield-halved',
-    title: 'Sincronização e Privacidade',
-    desc: 'Suas listas ficam salvas no aparelho e funcionam sem internet. Quando quiser, conecte outro dispositivo por QR Code sem criar conta.',
+    key: 'share',
+    icon: 'users',
+    title: 'Compartilhe com Família e Amigos',
+    desc: 'Suas listas funcionam direto no aparelho, mesmo sem internet. Quando quiser, conecte outro dispositivo por QR Code para comprar juntos.',
   },
 ];
 
@@ -380,7 +380,7 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                   style={[styles.photoPrefSubtitle, { color: colors.textMuted }]}
                   numberOfLines={1}
                 >
-                  {isCloudSaveActive ? 'Nuvem ativa' : 'Somente local'}
+                  {saveTagPhotos ? 'Fotos ativadas' : 'Não salvar fotos'}
                   {Platform.OS !== 'web'
                     ? ` • ${cameraSoundEnabled ? 'Com som' : 'Silenciosa'}`
                     : ''}
@@ -394,27 +394,27 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                 { borderTopColor: colors.borderColor },
               ]}
             >
-              {/* 1. Salvar fotos das etiquetas na nuvem */}
+              {/* 1. Guardar fotos das etiquetas */}
               <Text style={[styles.photoQuestion, { color: colors.textoEscuro }]}>
-                Salvar fotos das etiquetas na nuvem
+                Guardar fotos das etiquetas na Galeria
               </Text>
               <Text style={[styles.photoSubHint, { color: colors.textMuted }]}>
-                Quando autorizadas, as fotos sincronizam na sua galeria e
-                continuam guardadas nos servidores mesmo após remoção no
-                aplicativo.
+                Ative para rever o preço e o produto na Galeria sempre que
+                precisar. Você pode mudar isso a qualquer momento nas
+                Configurações.
               </Text>
 
               <View style={[styles.choiceRow, { marginBottom: 12 }]}>
                 <TouchableOpacity
                   activeOpacity={0.8}
-                  onPress={() => setTagCloudConsent('accepted')}
+                  onPress={() => updatePhotoSettings({ saveTagPhotos: true })}
                   style={[
                     styles.choicePill,
                     {
-                      backgroundColor: isCloudSaveActive
+                      backgroundColor: saveTagPhotos
                         ? colors.principal
                         : colors.surfaceMuted,
-                      borderColor: isCloudSaveActive
+                      borderColor: saveTagPhotos
                         ? colors.principal
                         : colors.borderColor,
                       borderRadius: Math.min(10, radiusButton),
@@ -425,7 +425,7 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                     style={[
                       styles.choicePillText,
                       {
-                        color: isCloudSaveActive
+                        color: saveTagPhotos
                           ? colors.textoPrincipal
                           : colors.textoEscuro,
                       },
@@ -436,14 +436,14 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                 </TouchableOpacity>
                 <TouchableOpacity
                   activeOpacity={0.8}
-                  onPress={() => setTagCloudConsent('declined')}
+                  onPress={() => updatePhotoSettings({ saveTagPhotos: false })}
                   style={[
                     styles.choicePill,
                     {
-                      backgroundColor: !isCloudSaveActive
+                      backgroundColor: !saveTagPhotos
                         ? colors.principal
                         : colors.surfaceMuted,
-                      borderColor: !isCloudSaveActive
+                      borderColor: !saveTagPhotos
                         ? colors.principal
                         : colors.borderColor,
                       borderRadius: Math.min(10, radiusButton),
@@ -454,13 +454,13 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                     style={[
                       styles.choicePillText,
                       {
-                        color: !isCloudSaveActive
+                        color: !saveTagPhotos
                           ? colors.textoPrincipal
                           : colors.textoEscuro,
                       },
                     ]}
                   >
-                    Não (Apenas local)
+                    Não
                   </Text>
                 </TouchableOpacity>
               </View>

@@ -1,11 +1,22 @@
-export const APP_VERSION = '1.1.9';
-export const APP_BUILD_TAG = '2026.11.29-soft-onboarding-copy-remote-list';
+export const APP_VERSION = '1.2.0';
+export const APP_BUILD_TAG = '2026.11.29-bidirectional-sync-reminders-lgpd-erase';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.1.10, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.2.1, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.2.0',
+    date: '29/11/2026',
+    title: 'Edição Bidirecional Completa, Cópia de Lembretes e Exclusão Total',
+    highlights: [
+      'Sincronização bidirecional completa dentro das listas compartilhadas: itens adicionados, editados, marcados ou removidos pelo aparelho convidado agora aparecem na hora para quem gerou o QR Code (e vice-versa), mantendo convidados diferentes isolados entre si.',
+      'Lembretes sincronizados agora exibem os selos "Meu lembrete" ou "Lembrete de [Apelido]" e contam com a opção "Salvar uma cópia deste lembrete" para manter uma cópia independente após o fim da sincronização.',
+      'Tela de boas-vindas focada apenas no uso diário do aplicativo, exibindo os avisos de privacidade na nuvem apenas no momento em que você usa a câmera ou abre a sincronização.',
+      'Nova opção em Configurações > Excluir Dados para apagar apenas os dados deste aparelho ou apagar todos os seus dados locais e da nuvem de forma definitiva.',
+    ],
+  },
   {
     version: '1.1.9',
     date: '29/11/2026',

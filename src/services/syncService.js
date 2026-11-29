@@ -322,12 +322,50 @@ function mergeArrayById(localArr = [], remoteArr = [], mergeMatchedEntity) {
   });
 }
 
+function mergeDeletedItemMap(localMap = {}, remoteMap = {}) {
+  const merged = {};
+  const apply = (src) => {
+    if (!src || typeof src !== 'object') return;
+    Object.entries(src).forEach(([id, ts]) => {
+      if (!id || !ts) return;
+      const ms = new Date(ts).getTime();
+      if (Number.isNaN(ms)) return;
+      const prevMs = merged[id] ? new Date(merged[id]).getTime() : 0;
+      if (ms >= prevMs) {
+        merged[id] = ts;
+      }
+    });
+  };
+  apply(remoteMap);
+  apply(localMap);
+  return merged;
+}
+
+function filterOutTombstonedItems(items = [], deletedMap = {}) {
+  if (!deletedMap || typeof deletedMap !== 'object') return items;
+  return (Array.isArray(items) ? items : []).filter((item) => {
+    if (!item?.id) return false;
+    const deletedIso = deletedMap[item.id];
+    if (!deletedIso) return true;
+    const deletedMs = new Date(deletedIso).getTime();
+    const itemMs = getEntityTimestampMs(item);
+    return itemMs > deletedMs;
+  });
+}
+
 function mergeShoppingLists(localLists = [], remoteLists = []) {
   return mergeArrayById(localLists, remoteLists, (localList, remoteList) => {
     const localTs = getEntityTimestampMs(localList);
     const remoteTs = getEntityTimestampMs(remoteList);
     const primary = localTs >= remoteTs ? localList : remoteList;
-    const mergedItems = mergeArrayById(localList.items, remoteList.items);
+    const mergedDeleted = mergeDeletedItemMap(
+      localList.deletedItemIds,
+      remoteList.deletedItemIds
+    );
+    const mergedItems = filterOutTombstonedItems(
+      mergeArrayById(localList.items, remoteList.items),
+      mergedDeleted
+    );
 
     const importedSet = new Set([
       ...(Array.isArray(localList.importedReminderIds)
@@ -340,6 +378,7 @@ function mergeShoppingLists(localLists = [], remoteLists = []) {
 
     return {
       ...primary,
+      deletedItemIds: mergedDeleted,
       importedReminderIds: Array.from(importedSet),
       items: mergedItems,
     };
@@ -351,9 +390,18 @@ function mergeReminderLists(localReminders = [], remoteReminders = []) {
     const localTs = getEntityTimestampMs(localRem);
     const remoteTs = getEntityTimestampMs(remoteRem);
     const primary = localTs >= remoteTs ? localRem : remoteRem;
+    const mergedDeleted = mergeDeletedItemMap(
+      localRem.deletedItemIds,
+      remoteRem.deletedItemIds
+    );
+    const mergedItems = filterOutTombstonedItems(
+      mergeArrayById(localRem.items, remoteRem.items),
+      mergedDeleted
+    );
     return {
       ...primary,
-      items: mergeArrayById(localRem.items, remoteRem.items),
+      deletedItemIds: mergedDeleted,
+      items: mergedItems,
     };
   });
 }
@@ -825,12 +873,40 @@ async function finalizeListsOnSyncEnd() {
       // Remote lists without saveLocalCopyOnUnlink are removed when sync ends
     }
 
-    const nextReminders = Array.isArray(reminders)
-      ? reminders.filter((rem) => {
-          const owner = rem?.ownerDeviceId || null;
-          return !owner || owner === deviceId;
-        })
-      : [];
+    const nextReminders = [];
+    for (const rem of Array.isArray(reminders) ? reminders : []) {
+      if (!rem || typeof rem !== 'object') continue;
+      const owner = rem.ownerDeviceId || rem.createdByDeviceId || null;
+      if (!owner || owner === deviceId) {
+        nextReminders.push(rem);
+        continue;
+      }
+      if (rem.saveLocalCopyOnUnlink === true) {
+        const remoteNickname =
+          (typeof rem.createdByNickname === 'string' &&
+            rem.createdByNickname.trim()) ||
+          (typeof rem.ownerNickname === 'string' &&
+            rem.ownerNickname.trim()) ||
+          'Outro aparelho';
+        const copyBaseName = String(rem.name || 'Lembrete').trim();
+        const copySuffix = ` (Cópia de ${remoteNickname})`;
+        const nextName = copyBaseName.endsWith(copySuffix)
+          ? copyBaseName
+          : `${copyBaseName}${copySuffix}`;
+        nextReminders.push({
+          ...rem,
+          id: generateUuidV4(),
+          name: nextName,
+          ownerDeviceId: deviceId,
+          createdByDeviceId: deviceId,
+          ownerNickname: nickname || '',
+          createdByNickname: nickname || '',
+          saveLocalCopyOnUnlink: false,
+          isRemoteSynced: false,
+          updatedAt: nowIso,
+        });
+      }
+    }
 
     await writeSyncedSnapshotSilently({
       shoppingLists: nextLists,
@@ -946,21 +1022,33 @@ async function applyRemoteRowIfNeeded(row) {
     hostDeviceId: resolvedHostId,
   });
 
-  // Preserve local-only saveLocalCopyOnUnlink flags on remote lists during live updates
-  const currentLocalLists = await loadLists().catch(() => []);
-  const copyFlagById = new Map();
+  // Preserve local-only saveLocalCopyOnUnlink flags on remote lists & reminders during live updates
+  const [currentLocalLists, currentLocalReminders] = await Promise.all([
+    loadLists().catch(() => []),
+    loadReminderLists().catch(() => []),
+  ]);
+  const copyListFlagById = new Map();
   currentLocalLists.forEach((l) => {
     if (l?.id && l.saveLocalCopyOnUnlink === true) {
-      copyFlagById.set(l.id, true);
+      copyListFlagById.set(l.id, true);
+    }
+  });
+  const copyReminderFlagById = new Map();
+  currentLocalReminders.forEach((r) => {
+    if (r?.id && r.saveLocalCopyOnUnlink === true) {
+      copyReminderFlagById.set(r.id, true);
     }
   });
   const listsWithPreservedCopyFlag = filteredView.shoppingLists.map((l) =>
-    copyFlagById.has(l.id) ? { ...l, saveLocalCopyOnUnlink: true } : l
+    copyListFlagById.has(l.id) ? { ...l, saveLocalCopyOnUnlink: true } : l
+  );
+  const remindersWithPreservedCopyFlag = filteredView.reminders.map((r) =>
+    copyReminderFlagById.has(r.id) ? { ...r, saveLocalCopyOnUnlink: true } : r
   );
 
   await writeSyncedSnapshotSilently({
     shoppingLists: listsWithPreservedCopyFlag,
-    reminders: filteredView.reminders,
+    reminders: remindersWithPreservedCopyFlag,
     history: filteredView.history,
   });
 
@@ -1195,7 +1283,8 @@ async function pushLocalSnapshotToRoom(
     const ownSnapshot = extractOwnedSnapshot(snapshot, deviceId);
 
     if (effectiveRole === 'guest') {
-      // Guest publishes ONLY its own items into its own partition, preserving Host + other partitions in room
+      // Guest publishes its own items AND merges any co-edited Host-owned lists/reminders back into Host's partition,
+      // while never touching other guests' partitions (preserving Guest-to-Guest isolation).
       if (!payloadMeta?.partitions && supabase && targetRoomId) {
         try {
           const { data: latestRow } = await supabase
@@ -1214,6 +1303,21 @@ async function pushLocalSnapshotToRoom(
         }
       }
       nextPartitions[deviceId] = ownSnapshot;
+      if (effectiveHostId && effectiveHostId !== deviceId) {
+        const hostOwnedFromGuest = extractOwnedSnapshot(
+          snapshot,
+          effectiveHostId
+        );
+        const existingHostPart = nextPartitions[effectiveHostId] || {
+          shoppingLists: [],
+          reminders: [],
+          history: [],
+        };
+        nextPartitions[effectiveHostId] = mergeSnapshotsOnJoin(
+          existingHostPart,
+          hostOwnedFromGuest
+        );
+      }
     } else {
       // Host owns the room: partition all allowed lists/reminders/history by ownerDeviceId
       const grouped = {};
@@ -2002,19 +2106,117 @@ export async function unlinkSyncRoom() {
 
 export const unlinkRoom = unlinkSyncRoom;
 
+/**
+ * LGPD full erasure: removes this device from any active sync room (or deletes
+ * the `sync_rooms` row if this device is Host or the last remaining participant)
+ * and clears all local sync identifiers.
+ */
+export async function purgeSyncRoomOnFullErase() {
+  const activeRoomId = syncState.roomId;
+  const activeRole = syncState.role;
+  const deviceId = await getOrCreateDeviceId();
+
+  if (supabase && activeRoomId) {
+    try {
+      const { data: currentRow } = await supabase
+        .from(SYNC_TABLE)
+        .select('*')
+        .eq('room_id', activeRoomId)
+        .maybeSingle();
+
+      const existingPayload =
+        currentRow?.payload && typeof currentRow.payload === 'object'
+          ? currentRow.payload
+          : null;
+      const remainingParticipants = existingPayload
+        ? normalizeParticipants(existingPayload.participants).filter(
+            (p) => p.deviceId !== deviceId
+          )
+        : [];
+
+      if (activeRole === 'host' || remainingParticipants.length === 0) {
+        await supabase
+          .from(SYNC_TABLE)
+          .delete()
+          .eq('room_id', activeRoomId);
+      } else if (existingPayload) {
+        const nextPartitions =
+          existingPayload.partitions &&
+          typeof existingPayload.partitions === 'object'
+            ? { ...existingPayload.partitions }
+            : {};
+        delete nextPartitions[deviceId];
+
+        const nowIso = new Date().toISOString();
+        const cleanPayload = sanitizeJsonPayload({
+          ...existingPayload,
+          partitions: nextPartitions,
+          participants: remainingParticipants,
+          updatedAt: nowIso,
+        });
+
+        await supabase
+          .from(SYNC_TABLE)
+          .upsert(
+            {
+              room_id: activeRoomId,
+              payload: cleanPayload,
+              updated_at: nowIso,
+              updated_by: deviceId,
+            },
+            { onConflict: 'room_id' }
+          );
+      }
+    } catch (err) {
+      console.warn(
+        '[SyncService] Aviso ao remover sala na exclusão LGPD:',
+        err?.message || err
+      );
+    }
+  }
+
+  await resetLocalSessionState({ peerDisconnectedNotice: '' });
+  await Promise.all([
+    AsyncStorage.removeItem(SYNC_DEVICE_ID_KEY).catch(() => {}),
+    AsyncStorage.removeItem(SYNC_NICKNAME_KEY).catch(() => {}),
+  ]);
+  updateSyncState({ deviceId: null, nickname: '' });
+}
+
 export function getListOriginInfo(list, activeSyncState) {
   if (!activeSyncState?.isLinked || !list) return null;
   const selfId = activeSyncState.deviceId || null;
-  if (!list.createdByDeviceId || !selfId || list.createdByDeviceId === selfId) {
+  const ownerId = list.ownerDeviceId || list.createdByDeviceId || null;
+  if (!ownerId || !selfId || ownerId === selfId) {
     return { isOwn: true, label: 'Minha lista' };
   }
   const participants = Array.isArray(activeSyncState.participants)
     ? activeSyncState.participants
     : [];
-  const peerMatch = participants.find(
-    (p) => p?.deviceId === list.createdByDeviceId
-  );
+  const peerMatch = participants.find((p) => p?.deviceId === ownerId);
   const ownerName =
-    peerMatch?.nickname || list.createdByNickname || 'Outro aparelho';
+    peerMatch?.nickname ||
+    list.createdByNickname ||
+    list.ownerNickname ||
+    'Outro aparelho';
   return { isOwn: false, label: `Lista de ${ownerName}` };
+}
+
+export function getReminderOriginInfo(reminder, activeSyncState) {
+  if (!activeSyncState?.isLinked || !reminder) return null;
+  const selfId = activeSyncState.deviceId || null;
+  const ownerId = reminder.ownerDeviceId || reminder.createdByDeviceId || null;
+  if (!ownerId || !selfId || ownerId === selfId) {
+    return { isOwn: true, label: 'Meu lembrete' };
+  }
+  const participants = Array.isArray(activeSyncState.participants)
+    ? activeSyncState.participants
+    : [];
+  const peerMatch = participants.find((p) => p?.deviceId === ownerId);
+  const ownerName =
+    peerMatch?.nickname ||
+    reminder.createdByNickname ||
+    reminder.ownerNickname ||
+    'Outro aparelho';
+  return { isOwn: false, label: `Lembrete de ${ownerName}` };
 }

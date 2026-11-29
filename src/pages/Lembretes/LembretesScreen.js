@@ -16,6 +16,7 @@ import CancelButton from '../../../components/common/Buttons/CancelButton';
 import SaveButton from '../../../components/common/Buttons/SaveButton';
 import ConfirmModal from '../../../components/modals/ShoppingModals/ConfirmModal';
 import { useAppSettings } from '../../context/AppSettingsContext';
+import { getReminderOriginInfo } from '../../services/syncService';
 import {
   loadReminderLists,
   createReminderList,
@@ -116,8 +117,14 @@ function ReminderListNameModal({
 }
 
 export default function LembretesScreen({ navigation }) {
-  const { colors, radiusCard, radiusButton, borderWidth, dataVersion } =
-    useAppSettings();
+  const {
+    colors,
+    radiusCard,
+    radiusButton,
+    borderWidth,
+    dataVersion,
+    syncState,
+  } = useAppSettings();
   const [reminderLists, setReminderLists] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -294,6 +301,41 @@ export default function LembretesScreen({ navigation }) {
             <Text style={[localStyles.listCardCount, { color: colors.textMuted }]}>
               {items.length} {items.length === 1 ? 'item' : 'itens'}
             </Text>
+
+            {syncState?.isLinked && getReminderOriginInfo(item, syncState) ? (() => {
+              const originInfo = getReminderOriginInfo(item, syncState);
+              return (
+                <View style={localStyles.originRow}>
+                  <View
+                    style={[
+                      localStyles.originBadge,
+                      {
+                        backgroundColor: originInfo.isOwn
+                          ? colors.verdeSuave
+                          : colors.surfaceMuted,
+                        borderColor: originInfo.isOwn
+                          ? colors.principal
+                          : colors.borderColor,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        localStyles.originBadgeText,
+                        {
+                          color: originInfo.isOwn
+                            ? colors.principal
+                            : colors.textoEscuro,
+                        },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {originInfo.label}
+                    </Text>
+                  </View>
+                </View>
+              );
+            })() : null}
 
             {previewCategories.length > 0 ? (
               <View style={localStyles.previewCatRow}>
@@ -699,6 +741,21 @@ const localStyles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 22,
+  },
+  originRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 5,
+  },
+  originBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  originBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   primaryButton: {
     width: '100%',

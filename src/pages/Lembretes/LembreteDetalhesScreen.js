@@ -22,9 +22,11 @@ import {
   HeaderSyncButton,
 } from '../../../components/common/HeaderActionButtons';
 import { useAppSettings } from '../../context/AppSettingsContext';
+import { getReminderOriginInfo } from '../../services/syncService';
 import {
   getReminderListById,
   renameReminderList,
+  setReminderSaveLocalCopyOnUnlink,
   addReminderListItem,
   updateReminderListItem,
   updateReminderListItemQuantity,
@@ -245,7 +247,9 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
     borderWidth,
     openSettings,
     dataVersion,
+    syncState,
   } = useAppSettings();
+  const [showSaveCopyConfirm, setShowSaveCopyConfirm] = useState(false);
 
   const [reminderList, setReminderList] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -534,6 +538,99 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
           { flex: 1, paddingHorizontal: 16, paddingTop: 12 },
         ]}
       >
+        {syncState?.isLinked && getReminderOriginInfo(reminderList, syncState) ? (() => {
+          const syncOrigin = getReminderOriginInfo(reminderList, syncState);
+          const willSaveCopy = Boolean(reminderList?.saveLocalCopyOnUnlink);
+          return (
+            <View
+              style={[
+                localStyles.syncContextBar,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.borderColor,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  localStyles.originBadge,
+                  {
+                    backgroundColor: syncOrigin.isOwn
+                      ? colors.verdeSuave
+                      : colors.surfaceMuted,
+                    borderColor: syncOrigin.isOwn
+                      ? colors.principal
+                      : colors.borderColor,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    localStyles.originBadgeText,
+                    {
+                      color: syncOrigin.isOwn
+                        ? colors.principal
+                        : colors.textoEscuro,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {syncOrigin.label}
+                </Text>
+              </View>
+
+              {!syncOrigin.isOwn ? (
+                <TouchableOpacity
+                  onPress={async () => {
+                    if (willSaveCopy) {
+                      const updated = await setReminderSaveLocalCopyOnUnlink(
+                        reminderList.id,
+                        false
+                      );
+                      if (updated) setReminderList(updated);
+                    } else {
+                      setShowSaveCopyConfirm(true);
+                    }
+                  }}
+                  activeOpacity={0.75}
+                  style={[
+                    localStyles.syncCopyButton,
+                    {
+                      backgroundColor: willSaveCopy
+                        ? colors.verdeSuave
+                        : 'transparent',
+                      borderColor: willSaveCopy
+                        ? colors.principal
+                        : colors.borderColor,
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name={willSaveCopy ? 'circle-check' : 'copy'}
+                    size={12}
+                    color={willSaveCopy ? colors.principal : colors.textoEscuro}
+                  />
+                  <Text
+                    style={[
+                      localStyles.syncCopyButtonText,
+                      {
+                        color: willSaveCopy
+                          ? colors.principal
+                          : colors.textoEscuro,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {willSaveCopy
+                      ? 'Cópia será salva ao sair'
+                      : 'Salvar uma cópia deste lembrete'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          );
+        })() : null}
+
         {items.length > 0 ? (
           <View
             style={[
@@ -702,6 +799,22 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
         onCancel={() => setItemToDelete(null)}
         onConfirm={handleConfirmDeleteItem}
       />
+
+      <ConfirmModal
+        visible={showSaveCopyConfirm}
+        title="Salvar uma cópia deste lembrete"
+        message="Este lembrete continuará sendo atualizado em tempo real enquanto a sincronização estiver ativa. Assim que a sincronização for encerrada, uma cópia independente será salva neste aparelho para você continuar usando."
+        confirmLabel="Confirmar"
+        onCancel={() => setShowSaveCopyConfirm(false)}
+        onConfirm={async () => {
+          setShowSaveCopyConfirm(false);
+          const updated = await setReminderSaveLocalCopyOnUnlink(
+            reminderList.id,
+            true
+          );
+          if (updated) setReminderList(updated);
+        }}
+      />
     </View>
   );
 }
@@ -711,6 +824,41 @@ const localStyles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
+  },
+  syncContextBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  originBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  originBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  syncCopyButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  syncCopyButtonText: {
+    fontSize: 11.5,
+    fontWeight: '700',
   },
   backButton: {
     marginTop: 14,

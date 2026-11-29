@@ -18,6 +18,7 @@ import * as LegacyFileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { FontAwesome6 } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import ConfirmModal from './ConfirmModal';
 import SyncAppModal from '../SyncAppModal';
 import PrivacyPolicyModal from '../PrivacyPolicyModal';
@@ -41,7 +42,12 @@ import {
 import {
   RETENTION_DAY_OPTIONS,
   getTagPhotosStorageStats,
+  purgeAllCloudTagPhotosForDevice,
 } from '../../../src/services/tagPhotoStorage';
+import {
+  getOrCreateDeviceId,
+  purgeSyncRoomOnFullErase,
+} from '../../../src/services/syncService';
 import {
   buildFullZipBackup,
   buildPhotosOnlyZipBackup,
@@ -751,10 +757,19 @@ export default function SettingsModal({
     }
     if (pendingDeleteAction === 'all') {
       return {
-        title: 'Excluir Todos os Dados do Aplicativo',
+        title: 'Apagar Apenas Dados Deste Aparelho',
         message:
-          'Deseja zerar o aplicativo apagando todas as listas de compras, histórico de gastos, lembretes, categorias aprendidas, fotos das etiquetas, cache de produtos e logs de diagnóstico? Esta ação não pode ser desfeita. Recomendamos fazer um backup antes de continuar para não perder seus registros.',
-        confirmLabel: 'Excluir Tudo',
+          'Deseja apagar todas as listas de compras, histórico de gastos, lembretes, fotos locais e configurações deste aparelho? Esta ação não pode ser desfeita. Recomendamos fazer um backup antes de continuar.',
+        confirmLabel: 'Apagar do Aparelho',
+        showBackupBefore: true,
+      };
+    }
+    if (pendingDeleteAction === 'all_cloud') {
+      return {
+        title: 'Apagar Todos os Meus Dados (Aparelho + Nuvem)',
+        message:
+          'Deseja apagar permanentemente todas as suas listas, lembretes, fotos das etiquetas enviadas por este aparelho na nuvem e encerrar a sincronização? Esta ação não pode ser desfeita.',
+        confirmLabel: 'Apagar Tudo',
         showBackupBefore: true,
       };
     }
@@ -791,7 +806,47 @@ export default function SettingsModal({
         setApiLogs([]);
         setPhotoStats({ count: 0, totalBytes: 0, formattedSize: '0 KB' });
         msg =
-          'Todos os dados, fotos, cache de produtos e logs de diagnóstico foram apagados com sucesso! Você voltará para a tela inicial.';
+          'Todos os dados deste aparelho foram apagados com sucesso! Você voltará para a tela inicial.';
+        navigateHome = true;
+      } else if (action === 'all_cloud') {
+        const deviceId = await getOrCreateDeviceId();
+        const existingLists = await loadLists().catch(() => []);
+        const photoRefs = [];
+        existingLists.forEach((l) => {
+          (l?.items || []).forEach((it) => {
+            if (it?.photoFilename || it?.tagPhotoPath || it?.tagPhotoUrl) {
+              photoRefs.push({
+                photoFilename: it.photoFilename || null,
+                tagPhotoPath: it.tagPhotoPath || null,
+                tagPhotoUrl: it.tagPhotoUrl || null,
+              });
+            }
+          });
+        });
+
+        await purgeSyncRoomOnFullErase();
+        await purgeAllCloudTagPhotosForDevice(deviceId, photoRefs);
+        await Promise.all([
+          deleteAllAppData(),
+          clearApiDiagnosticLogs(),
+          clearProductLookupCache(),
+        ]);
+        await AsyncStorage.clear().catch(() => {});
+        if (
+          Platform.OS === 'web' &&
+          typeof window !== 'undefined' &&
+          window.localStorage
+        ) {
+          try {
+            window.localStorage.clear();
+          } catch {
+            // ignore storage errors
+          }
+        }
+        setApiLogs([]);
+        setPhotoStats({ count: 0, totalBytes: 0, formattedSize: '0 KB' });
+        msg =
+          'Todos os seus dados locais e da nuvem foram apagados com sucesso.';
         navigateHome = true;
       }
 
@@ -2675,6 +2730,55 @@ export default function SettingsModal({
                     style={[
                       styles.navItemBtn,
                       {
+                        backgroundColor: colors.card,
+                        borderColor: colors.borderColor,
+                        borderWidth,
+                        borderRadius: radiusButton,
+                        marginBottom: 8,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.navItemIconWrap,
+                        {
+                          backgroundColor: colors.dangerSoft,
+                          borderRadius: Math.min(11, radiusButton),
+                        },
+                      ]}
+                    >
+                      <FontAwesome6
+                        name="mobile-screen"
+                        size={15}
+                        color={colors.logoutRed}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.navItemTitle,
+                          { color: colors.textoEscuro },
+                        ]}
+                      >
+                        Apagar Apenas Dados Deste Aparelho
+                      </Text>
+                      <Text
+                        style={[
+                          styles.navItemDesc,
+                          { color: colors.textMuted },
+                        ]}
+                      >
+                        Limpa listas, lembretes e configurações apenas neste aparelho.
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setPendingDeleteAction('all_cloud')}
+                    style={[
+                      styles.navItemBtn,
+                      {
                         backgroundColor: colors.dangerSoft,
                         borderColor: colors.logoutRed,
                         borderWidth: 1.5,
@@ -2704,7 +2808,7 @@ export default function SettingsModal({
                           { color: colors.logoutRed },
                         ]}
                       >
-                        Excluir Todos os Dados do Aplicativo
+                        Apagar Todos os Meus Dados (Aparelho + Nuvem)
                       </Text>
                       <Text
                         style={[
@@ -2712,7 +2816,7 @@ export default function SettingsModal({
                           { color: colors.dangerText || colors.logoutRed },
                         ]}
                       >
-                        Limpa listas, histórico, lembretes, categorias aprendidas e fotos.
+                        Apaga listas, lembretes, fotos enviadas por este aparelho na nuvem e encerra a sincronização.
                       </Text>
                     </View>
                   </TouchableOpacity>
