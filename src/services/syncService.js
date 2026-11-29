@@ -15,6 +15,8 @@ import {
 
 export const SYNC_ROOM_ID_KEY = '@minha_lista_compras:sync_room_id';
 export const SYNC_DEVICE_ID_KEY = '@minha_lista_compras:sync_device_id';
+export const SYNC_NICKNAME_KEY = '@minha_lista_compras:sync_nickname';
+export const SYNC_JOINED_AT_KEY = '@minha_lista_compras:sync_joined_at';
 export const SYNC_LAST_SYNCED_AT_KEY = '@minha_lista_compras:sync_last_synced_at';
 export const SYNC_PENDING_PUSH_KEY = '@minha_lista_compras:sync_pending_push';
 
@@ -28,6 +30,10 @@ const GENERAL_UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMBEDDED_UUID_REGEX =
   /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+
+export function getDefaultDeviceNickname() {
+  return Platform.OS === 'web' ? 'Navegador Web' : 'Celular Android';
+}
 
 export function generateUuidV4() {
   try {
@@ -141,7 +147,7 @@ function formatSyncError(
   } else if (
     code === '42P01' ||
     code === 'PGRST205' ||
-    lower.includes('relation') && lower.includes('does not exist') ||
+    (lower.includes('relation') && lower.includes('does not exist')) ||
     lower.includes('could not find the table')
   ) {
     friendlyMessage =
@@ -165,6 +171,52 @@ function formatSyncError(
   }
 
   return { friendlyMessage, detail, code };
+}
+
+function normalizeParticipants(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const byDevice = new Map();
+  for (const entry of rawList) {
+    if (!entry || typeof entry !== 'object' || !entry.deviceId) continue;
+    const deviceId = String(entry.deviceId).trim();
+    if (!deviceId) continue;
+    const platform =
+      entry.platform === 'web' || entry.platform === 'android' || entry.platform === 'ios'
+        ? entry.platform
+        : 'android';
+    const fallbackNick =
+      platform === 'web' ? 'Navegador Web' : 'Celular Android';
+    byDevice.set(deviceId, {
+      deviceId,
+      nickname:
+        typeof entry.nickname === 'string' && entry.nickname.trim()
+          ? entry.nickname.trim().slice(0, 40)
+          : fallbackNick,
+      platform,
+      joinedAt: entry.joinedAt || new Date().toISOString(),
+    });
+  }
+  return Array.from(byDevice.values());
+}
+
+function upsertSelfParticipant(
+  existing = [],
+  { deviceId, nickname, joinedAt } = {}
+) {
+  const normalized = normalizeParticipants(existing).filter(
+    (p) => p.deviceId !== deviceId
+  );
+  if (!deviceId) return normalized;
+  normalized.push({
+    deviceId,
+    nickname:
+      typeof nickname === 'string' && nickname.trim()
+        ? nickname.trim().slice(0, 40)
+        : getDefaultDeviceNickname(),
+    platform: Platform.OS,
+    joinedAt: joinedAt || new Date().toISOString(),
+  });
+  return normalized;
 }
 
 function getEntityTimestampMs(entity) {
@@ -282,12 +334,16 @@ let syncState = {
   isLinked: false,
   roomId: null,
   deviceId: null,
+  nickname: getDefaultDeviceNickname(),
+  participants: [],
+  joinedAt: null,
   status: 'unlinked', // 'unlinked' | 'synced' | 'syncing' | 'reconnecting' | 'offline' | 'error'
   realtimeStatus: 'idle', // 'idle' | 'subscribing' | 'subscribed' | 'reconnecting' | 'error'
   lastSyncedAt: null,
   pendingPush: false,
   lastError: '',
   lastErrorDetail: '',
+  peerDisconnectedNotice: '',
   isConfigured: isSupabaseConfigured(),
 };
 
@@ -327,6 +383,12 @@ export function getSyncState() {
   return { ...syncState };
 }
 
+export function clearPeerDisconnectedNotice() {
+  if (syncState.peerDisconnectedNotice) {
+    updateSyncState({ peerDisconnectedNotice: '' });
+  }
+}
+
 export function subscribeSyncStatus(listener) {
   if (typeof listener !== 'function') return () => {};
   statusListeners.add(listener);
@@ -355,6 +417,38 @@ export async function getOrCreateDeviceId() {
   }
   syncState.deviceId = nextId;
   return nextId;
+}
+
+export async function getDeviceNickname() {
+  try {
+    const stored = await AsyncStorage.getItem(SYNC_NICKNAME_KEY);
+    if (stored && stored.trim()) {
+      const clean = stored.trim().slice(0, 40);
+      syncState.nickname = clean;
+      return clean;
+    }
+  } catch {
+    // ignore read error
+  }
+  const fallback = getDefaultDeviceNickname();
+  syncState.nickname = fallback;
+  return fallback;
+}
+
+export async function setDeviceNickname(rawNickname) {
+  const clean = String(rawNickname || '').trim().slice(0, 40);
+  try {
+    if (clean) {
+      await AsyncStorage.setItem(SYNC_NICKNAME_KEY, clean);
+    } else {
+      await AsyncStorage.removeItem(SYNC_NICKNAME_KEY);
+    }
+  } catch {
+    // ignore storage write error
+  }
+  const effective = clean || getDefaultDeviceNickname();
+  updateSyncState({ nickname: effective });
+  return effective;
 }
 
 async function readCurrentLocalSnapshot() {
@@ -443,6 +537,50 @@ async function unsubscribeRealtimeChannel() {
   realtimeChannel = null;
 }
 
+async function resetLocalSessionState({ peerDisconnectedNotice = '' } = {}) {
+  clearTimers();
+  await unsubscribeRealtimeChannel();
+  lastAppliedRemoteUpdatedAt = null;
+  await Promise.all([
+    AsyncStorage.removeItem(SYNC_ROOM_ID_KEY).catch(() => {}),
+    AsyncStorage.removeItem(SYNC_JOINED_AT_KEY).catch(() => {}),
+    AsyncStorage.removeItem(SYNC_LAST_SYNCED_AT_KEY).catch(() => {}),
+    AsyncStorage.removeItem(SYNC_PENDING_PUSH_KEY).catch(() => {}),
+  ]);
+
+  updateSyncState({
+    isLinked: false,
+    roomId: null,
+    participants: [],
+    joinedAt: null,
+    status: 'unlinked',
+    realtimeStatus: 'idle',
+    lastSyncedAt: null,
+    pendingPush: false,
+    lastError: '',
+    lastErrorDetail: '',
+    peerDisconnectedNotice,
+  });
+}
+
+function shouldTriggerBilateralUnlink(payload) {
+  if (!payload || typeof payload !== 'object' || !payload.unlinkedAt) {
+    return false;
+  }
+  const remoteParticipants = normalizeParticipants(payload.participants);
+  const remoteUnlinkedAtMs = new Date(payload.unlinkedAt).getTime();
+  if (Number.isNaN(remoteUnlinkedAtMs) || remoteUnlinkedAtMs <= 0) {
+    return false;
+  }
+  const localJoinedAtMs = syncState.joinedAt
+    ? new Date(syncState.joinedAt).getTime()
+    : 0;
+  const happenedAfterJoin =
+    !localJoinedAtMs || remoteUnlinkedAtMs >= localJoinedAtMs;
+
+  return happenedAfterJoin && remoteParticipants.length <= 1;
+}
+
 async function applyRemoteRowIfNeeded(row) {
   if (!row || typeof row !== 'object') return false;
   const deviceId = await getOrCreateDeviceId();
@@ -463,6 +601,17 @@ async function applyRemoteRowIfNeeded(row) {
   const payload = row.payload;
   if (!payload || typeof payload !== 'object') return false;
 
+  if (shouldTriggerBilateralUnlink(payload)) {
+    const who =
+      typeof payload.lastUnlinkedBy === 'string' && payload.lastUnlinkedBy.trim()
+        ? payload.lastUnlinkedBy.trim()
+        : 'Outro aparelho';
+    await resetLocalSessionState({
+      peerDisconnectedNotice: `Sincronização encerrada pelo outro dispositivo (${who}).`,
+    });
+    return true;
+  }
+
   await writeSyncedSnapshotSilently({
     shoppingLists: Array.isArray(payload.shoppingLists)
       ? payload.shoppingLists
@@ -471,10 +620,21 @@ async function applyRemoteRowIfNeeded(row) {
     history: Array.isArray(payload.history) ? payload.history : [],
   });
 
+  const remoteParticipants = normalizeParticipants(payload.participants);
+  const nextParticipants =
+    remoteParticipants.length > 0
+      ? upsertSelfParticipant(remoteParticipants, {
+          deviceId,
+          nickname: syncState.nickname,
+          joinedAt: syncState.joinedAt,
+        })
+      : syncState.participants;
+
   const syncedAt = rowUpdatedAt || new Date().toISOString();
   lastAppliedRemoteUpdatedAt = syncedAt;
   await setLastSyncedAt(syncedAt);
   updateSyncState({
+    participants: nextParticipants,
     status: syncState.realtimeStatus === 'subscribed' ? 'synced' : syncState.status,
     lastError: syncState.realtimeStatus === 'subscribed' ? '' : syncState.lastError,
     lastErrorDetail:
@@ -526,6 +686,7 @@ function startPollingFallback(roomId) {
 
       if (data) {
         await applyRemoteRowIfNeeded(data);
+        if (!syncState.isLinked) return;
       }
 
       if (syncState.pendingPush) {
@@ -592,6 +753,9 @@ async function subscribeToRoomRealtime(roomId) {
         channelStatus === 'TIMED_OUT' ||
         channelStatus === 'CLOSED'
       ) {
+        if (!syncState.isLinked || syncState.roomId !== roomId) {
+          return;
+        }
         console.error(
           '[SyncService] Realtime channel status:',
           channelStatus,
@@ -616,7 +780,8 @@ async function subscribeToRoomRealtime(roomId) {
 
 async function pushLocalSnapshotToRoom(
   overrideSnapshot = null,
-  explicitRoomId = null
+  explicitRoomId = null,
+  payloadMeta = null
 ) {
   const targetRoomId = explicitRoomId || syncState.roomId;
   if (!targetRoomId || (!explicitRoomId && !syncState.isLinked)) {
@@ -659,8 +824,17 @@ async function pushLocalSnapshotToRoom(
 
   try {
     const deviceId = await getOrCreateDeviceId();
+    const nickname = await getDeviceNickname();
     const snapshot = overrideSnapshot || (await readCurrentLocalSnapshot());
     const nowIso = new Date().toISOString();
+
+    const participants = Array.isArray(payloadMeta?.participants)
+      ? normalizeParticipants(payloadMeta.participants)
+      : upsertSelfParticipant(syncState.participants, {
+          deviceId,
+          nickname,
+          joinedAt: syncState.joinedAt || nowIso,
+        });
 
     const cleanPayload = sanitizeJsonPayload({
       shoppingLists: Array.isArray(snapshot.shoppingLists)
@@ -668,6 +842,15 @@ async function pushLocalSnapshotToRoom(
         : [],
       reminders: Array.isArray(snapshot.reminders) ? snapshot.reminders : [],
       history: Array.isArray(snapshot.history) ? snapshot.history : [],
+      participants,
+      lastUnlinkedBy:
+        payloadMeta && payloadMeta.lastUnlinkedBy !== undefined
+          ? payloadMeta.lastUnlinkedBy
+          : null,
+      unlinkedAt:
+        payloadMeta && payloadMeta.unlinkedAt !== undefined
+          ? payloadMeta.unlinkedAt
+          : null,
       updatedAt: nowIso,
     });
 
@@ -694,6 +877,7 @@ async function pushLocalSnapshotToRoom(
     stopRetryLoop();
     await setLastSyncedAt(data?.updated_at || nowIso);
     updateSyncState({
+      participants,
       status:
         syncState.realtimeStatus === 'error' ||
         syncState.realtimeStatus === 'reconnecting'
@@ -778,12 +962,15 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
     window.addEventListener('online', webOnlineHandler);
   }
 
-  const deviceId = await getOrCreateDeviceId();
-  const [storedRoomId, storedLastSynced, storedPending] = await Promise.all([
-    AsyncStorage.getItem(SYNC_ROOM_ID_KEY).catch(() => null),
-    AsyncStorage.getItem(SYNC_LAST_SYNCED_AT_KEY).catch(() => null),
-    AsyncStorage.getItem(SYNC_PENDING_PUSH_KEY).catch(() => null),
-  ]);
+  const [deviceId, nickname, storedRoomId, storedJoinedAt, storedLastSynced, storedPending] =
+    await Promise.all([
+      getOrCreateDeviceId(),
+      getDeviceNickname(),
+      AsyncStorage.getItem(SYNC_ROOM_ID_KEY).catch(() => null),
+      AsyncStorage.getItem(SYNC_JOINED_AT_KEY).catch(() => null),
+      AsyncStorage.getItem(SYNC_LAST_SYNCED_AT_KEY).catch(() => null),
+      AsyncStorage.getItem(SYNC_PENDING_PUSH_KEY).catch(() => null),
+    ]);
 
   const validRoomId = parseSyncRoomInput(storedRoomId);
   const pending = storedPending === 'true';
@@ -794,6 +981,9 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
       isLinked: false,
       roomId: null,
       deviceId,
+      nickname,
+      participants: [],
+      joinedAt: null,
       status: 'unlinked',
       realtimeStatus: 'idle',
       lastSyncedAt: null,
@@ -804,6 +994,7 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
     return getSyncState();
   }
 
+  const joinedAt = storedJoinedAt || storedLastSynced || new Date().toISOString();
   lastAppliedRemoteUpdatedAt = storedLastSynced || null;
 
   updateSyncState({
@@ -811,12 +1002,16 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
     isLinked: true,
     roomId: validRoomId,
     deviceId,
+    nickname,
+    joinedAt,
+    participants: upsertSelfParticipant([], { deviceId, nickname, joinedAt }),
     status: supabase ? (pending ? 'syncing' : 'synced') : 'offline',
     realtimeStatus: supabase ? 'subscribing' : 'idle',
     lastSyncedAt: storedLastSynced || null,
     pendingPush: pending,
     lastError: supabase ? '' : getSupabaseConfigError() || '',
     lastErrorDetail: '',
+    peerDisconnectedNotice: '',
   });
 
   if (supabase) {
@@ -862,7 +1057,12 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
   return getSyncState();
 }
 
-export async function startSharingRoom() {
+export async function startSharingRoom(rawNickname) {
+  const effectiveNickname =
+    rawNickname !== undefined
+      ? await setDeviceNickname(rawNickname)
+      : await getDeviceNickname();
+
   if (!supabase) {
     const configErrMsg = getSupabaseConfigError();
     const detail =
@@ -876,17 +1076,30 @@ export async function startSharingRoom() {
     throw createSyncError(configErrMsg, detail, 'SUPABASE_NOT_CONFIGURED');
   }
 
-  await getOrCreateDeviceId();
+  const deviceId = await getOrCreateDeviceId();
   const wasAlreadyLinked = Boolean(syncState.isLinked && syncState.roomId);
   const roomId = syncState.roomId || generateUuidV4();
+  const joinedAt = new Date().toISOString();
+  const initialParticipants = upsertSelfParticipant([], {
+    deviceId,
+    nickname: effectiveNickname,
+    joinedAt,
+  });
 
-  const pushRes = await pushLocalSnapshotToRoom(null, roomId);
+  const pushRes = await pushLocalSnapshotToRoom(null, roomId, {
+    participants: initialParticipants,
+    lastUnlinkedBy: null,
+    unlinkedAt: null,
+  });
+
   if (!pushRes.ok) {
     if (!wasAlreadyLinked) {
       updateSyncState({
         initialized: true,
         isLinked: false,
         roomId: null,
+        participants: [],
+        joinedAt: null,
         status: 'error',
         realtimeStatus: 'idle',
         lastError:
@@ -904,25 +1117,40 @@ export async function startSharingRoom() {
     );
   }
 
-  await AsyncStorage.setItem(SYNC_ROOM_ID_KEY, roomId);
+  await Promise.all([
+    AsyncStorage.setItem(SYNC_ROOM_ID_KEY, roomId),
+    AsyncStorage.setItem(SYNC_JOINED_AT_KEY, joinedAt),
+  ]);
+
   updateSyncState({
     initialized: true,
     isLinked: true,
     roomId,
+    nickname: effectiveNickname,
+    participants: initialParticipants,
+    joinedAt,
     status: 'synced',
     lastError: '',
     lastErrorDetail: '',
+    peerDisconnectedNotice: '',
   });
 
   await subscribeToRoomRealtime(roomId);
   return getSyncState();
 }
 
-export async function joinSyncRoom(rawInput) {
+export const createOrShareRoom = startSharingRoom;
+
+export async function joinSyncRoom(rawInput, rawNickname) {
+  const effectiveNickname =
+    rawNickname !== undefined
+      ? await setDeviceNickname(rawNickname)
+      : await getDeviceNickname();
+
   const roomId = parseSyncRoomInput(rawInput);
   if (!roomId) {
     throw createSyncError(
-      'Código QR inválido. Use um QR Code gerado em "Sincronizar App > Compartilhar QR".',
+      'Código QR inválido. Use um QR Code gerado em "Sincronizar App > Compartilhar QR Code".',
       `Entrada não corresponde a um UUID válido: "${String(rawInput || '').slice(0, 60)}"`
     );
   }
@@ -935,9 +1163,14 @@ export async function joinSyncRoom(rawInput) {
     throw createSyncError(configErrMsg, detail, 'SUPABASE_NOT_CONFIGURED');
   }
 
-  await getOrCreateDeviceId();
+  const deviceId = await getOrCreateDeviceId();
   const wasLinked = syncState.isLinked;
-  updateSyncState({ status: 'syncing', lastError: '', lastErrorDetail: '' });
+  updateSyncState({
+    status: 'syncing',
+    lastError: '',
+    lastErrorDetail: '',
+    peerDisconnectedNotice: '',
+  });
 
   const { data: remoteRow, error: fetchError } = await supabase
     .from(SYNC_TABLE)
@@ -974,12 +1207,27 @@ export async function joinSyncRoom(rawInput) {
     throw createSyncError(notFoundMsg, notFoundDetail, 'ROOM_NOT_FOUND');
   }
 
+  const joinedAt = new Date().toISOString();
+  const nextParticipants = upsertSelfParticipant(
+    remoteRow.payload.participants,
+    {
+      deviceId,
+      nickname: effectiveNickname,
+      joinedAt,
+    }
+  );
+
   const localSnap = await readCurrentLocalSnapshot();
   const merged = mergeSnapshotsOnJoin(localSnap, remoteRow.payload);
 
   await writeSyncedSnapshotSilently(merged);
 
-  const pushRes = await pushLocalSnapshotToRoom(merged, roomId);
+  const pushRes = await pushLocalSnapshotToRoom(merged, roomId, {
+    participants: nextParticipants,
+    lastUnlinkedBy: null,
+    unlinkedAt: null,
+  });
+
   if (!pushRes.ok) {
     updateSyncState({
       status: wasLinked ? 'offline' : 'error',
@@ -997,17 +1245,24 @@ export async function joinSyncRoom(rawInput) {
     );
   }
 
-  await AsyncStorage.setItem(SYNC_ROOM_ID_KEY, roomId);
+  await Promise.all([
+    AsyncStorage.setItem(SYNC_ROOM_ID_KEY, roomId),
+    AsyncStorage.setItem(SYNC_JOINED_AT_KEY, joinedAt),
+  ]);
   lastAppliedRemoteUpdatedAt =
-    pushRes.syncedAt || remoteRow.updated_at || new Date().toISOString();
+    pushRes.syncedAt || remoteRow.updated_at || joinedAt;
 
   updateSyncState({
     initialized: true,
     isLinked: true,
     roomId,
+    nickname: effectiveNickname,
+    participants: nextParticipants,
+    joinedAt,
     status: 'synced',
     lastError: '',
     lastErrorDetail: '',
+    peerDisconnectedNotice: '',
   });
 
   await subscribeToRoomRealtime(roomId);
@@ -1022,6 +1277,8 @@ export async function joinSyncRoom(rawInput) {
 
   return getSyncState();
 }
+
+export const joinRoom = joinSyncRoom;
 
 export async function forceSyncNow() {
   if (!syncState.isLinked || !syncState.roomId) {
@@ -1077,8 +1334,31 @@ export async function forceSyncNow() {
     if (error) throw error;
 
     const deviceId = await getOrCreateDeviceId();
+    const nickname = await getDeviceNickname();
     let pushRes;
+
     if (remoteRow && remoteRow.payload) {
+      if (shouldTriggerBilateralUnlink(remoteRow.payload)) {
+        const who = remoteRow.payload.lastUnlinkedBy || 'Outro aparelho';
+        await resetLocalSessionState({
+          peerDisconnectedNotice: `Sincronização encerrada pelo outro dispositivo (${who}).`,
+        });
+        return {
+          ok: false,
+          message: `Sincronização encerrada pelo outro dispositivo (${who}).`,
+          detail: '',
+        };
+      }
+
+      const nextParticipants = upsertSelfParticipant(
+        remoteRow.payload.participants,
+        {
+          deviceId,
+          nickname,
+          joinedAt: syncState.joinedAt,
+        }
+      );
+
       const localSnap = await readCurrentLocalSnapshot();
       const merged = mergeSnapshotsOnJoin(localSnap, remoteRow.payload);
       await writeSyncedSnapshotSilently(merged);
@@ -1088,7 +1368,11 @@ export async function forceSyncNow() {
       ) {
         remoteAppliedCallback();
       }
-      pushRes = await pushLocalSnapshotToRoom(merged);
+      pushRes = await pushLocalSnapshotToRoom(merged, null, {
+        participants: nextParticipants,
+        lastUnlinkedBy: null,
+        unlinkedAt: null,
+      });
     } else {
       pushRes = await pushLocalSnapshotToRoom();
     }
@@ -1130,24 +1414,60 @@ export async function forceSyncNow() {
 }
 
 export async function unlinkSyncRoom() {
-  clearTimers();
-  await unsubscribeRealtimeChannel();
-  lastAppliedRemoteUpdatedAt = null;
-  await Promise.all([
-    AsyncStorage.removeItem(SYNC_ROOM_ID_KEY).catch(() => {}),
-    AsyncStorage.removeItem(SYNC_LAST_SYNCED_AT_KEY).catch(() => {}),
-    AsyncStorage.removeItem(SYNC_PENDING_PUSH_KEY).catch(() => {}),
-  ]);
+  const activeRoomId = syncState.roomId;
+  const deviceId = await getOrCreateDeviceId();
+  const effectiveNickname = await getDeviceNickname();
 
-  updateSyncState({
-    isLinked: false,
-    roomId: null,
-    status: 'unlinked',
-    realtimeStatus: 'idle',
-    lastSyncedAt: null,
-    pendingPush: false,
-    lastError: '',
-    lastErrorDetail: '',
-  });
+  // Propagate bilateral unlink to peers BEFORE clearing local session state
+  if (supabase && activeRoomId) {
+    try {
+      const { data: currentRow } = await supabase
+        .from(SYNC_TABLE)
+        .select('*')
+        .eq('room_id', activeRoomId)
+        .maybeSingle();
+
+      const existingPayload =
+        currentRow?.payload && typeof currentRow.payload === 'object'
+          ? currentRow.payload
+          : await readCurrentLocalSnapshot();
+
+      const remainingParticipants = normalizeParticipants(
+        existingPayload.participants
+      ).filter((p) => p.deviceId !== deviceId);
+
+      const unlinkedAt = new Date().toISOString();
+      const cleanPayload = sanitizeJsonPayload({
+        ...existingPayload,
+        participants: remainingParticipants,
+        lastUnlinkedBy: effectiveNickname,
+        unlinkedAt,
+        updatedAt: unlinkedAt,
+      });
+
+      await supabase
+        .from(SYNC_TABLE)
+        .upsert(
+          {
+            room_id: activeRoomId,
+            payload: cleanPayload,
+            updated_at: unlinkedAt,
+            updated_by: deviceId,
+          },
+          { onConflict: 'room_id' }
+        )
+        .select()
+        .single();
+    } catch (err) {
+      console.warn(
+        '[SyncService] Aviso ao propagar desvinculação bilateral:',
+        err?.message || err
+      );
+    }
+  }
+
+  await resetLocalSessionState({ peerDisconnectedNotice: '' });
   return getSyncState();
 }
+
+export const unlinkRoom = unlinkSyncRoom;

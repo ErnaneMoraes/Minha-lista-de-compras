@@ -1,11 +1,21 @@
-export const APP_VERSION = '1.1.1';
-export const APP_BUILD_TAG = '2026.11.29-sync-fix-soft-delete';
+export const APP_VERSION = '1.1.2';
+export const APP_BUILD_TAG = '2026.11.29-sync-bilateral-nickname';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.1.2, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.1.3, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.1.2',
+    date: '29/11/2026',
+    title: 'Desvinculação Bilateral em Tempo Real, UI Limpa e Apelido Local',
+    highlights: [
+      'Implementada desvinculação bilateral automática em tempo real: ao desvincular um aparelho, a sala registra os participantes ativos e notifica o outro dispositivo para encerrar o vínculo na hora com aviso claro.',
+      'Adicionado campo "Seu Nome ou Apelido" salvo localmente no aparelho (@minha_lista_compras:sync_nickname) com nota de privacidade transparente, exibindo "Conectado com: [Apelido]" quando os aparelhos estão pareados.',
+      'Eliminados os cartões e botões redundantes na tela Sincronizar App: o fluxo inicial exibe apenas o apelido local e os dois botões diretos ("Compartilhar QR Code" e "Ler QR Code"), abrindo o QR Code sob demanda com "Aguardando outro aparelho ler o QR Code..." e "Cancelar / Voltar".',
+    ],
+  },
   {
     version: '1.1.1',
     date: '29/11/2026',

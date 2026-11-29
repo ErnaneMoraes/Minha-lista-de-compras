@@ -1480,13 +1480,17 @@ export default function SettingsModal({
                         }}
                       >
                         {syncState?.isLinked
-                          ? syncState.status === 'reconnecting'
-                            ? 'Reconectando...'
-                            : syncState.status === 'error'
-                              ? 'Erro de sincronização'
-                              : syncState.status === 'offline'
-                                ? 'Sincronizado • Offline'
-                                : 'Sincronizado • Ativo'
+                          ? (Array.isArray(syncState.participants)
+                              ? syncState.participants.length
+                              : 0) < 2
+                            ? 'Aguardando aparelho...'
+                            : syncState.status === 'reconnecting'
+                              ? 'Reconectando...'
+                              : syncState.status === 'error'
+                                ? 'Erro de sincronização'
+                                : syncState.status === 'offline'
+                                  ? 'Sincronizado • Offline'
+                                  : 'Sincronizado • Ativo'
                           : 'Não vinculado'}
                       </Text>
                     </View>
@@ -1498,7 +1502,20 @@ export default function SettingsModal({
                     ]}
                     numberOfLines={1}
                   >
-                    Espelhe listas entre Android e Web por QR Code
+                    {syncState?.isLinked
+                      ? (Array.isArray(syncState.participants)
+                          ? syncState.participants.length
+                          : 0) >= 2
+                        ? `Conectado com: ${
+                            syncState.participants
+                              .filter((p) => p?.deviceId !== syncState.deviceId)
+                              .map((p) => p?.nickname)
+                              .filter(Boolean)
+                              .join(', ') || 'Outro aparelho'
+                          }`
+                        : 'Aguardando outro aparelho ler o QR Code...'
+                      : syncState?.peerDisconnectedNotice ||
+                        'Espelhe listas entre Android e Web por QR Code'}
                   </Text>
                 </View>
                 <FontAwesome6

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -20,9 +20,12 @@ import ConfirmModal from './ShoppingModals/ConfirmModal';
 import { useAppSettings } from '../../src/context/AppSettingsContext';
 import {
   buildSyncQrValue,
+  clearPeerDisconnectedNotice,
   forceSyncNow,
+  getDefaultDeviceNickname,
   joinSyncRoom,
   parseSyncRoomInput,
+  setDeviceNickname,
   startSharingRoom,
   unlinkSyncRoom,
 } from '../../src/services/syncService';
@@ -39,7 +42,7 @@ function formatSyncTimeBR(isoStr) {
   return `${dd}/${mm} às ${hh}:${min}`;
 }
 
-function getStatusBadgeMeta(syncState, colors) {
+function getStatusBadgeMeta(syncState, colors, hasConnectedPeer) {
   if (!syncState?.isLinked) {
     if (syncState?.status === 'error') {
       return {
@@ -54,6 +57,22 @@ function getStatusBadgeMeta(syncState, colors) {
       bg: colors.surfaceMuted,
       fg: colors.textMuted,
       border: colors.borderColor,
+    };
+  }
+  if (!hasConnectedPeer) {
+    if (syncState.status === 'error') {
+      return {
+        label: 'Erro de conexão',
+        bg: colors.dangerSoft || colors.surfaceMuted,
+        fg: colors.logoutRed,
+        border: colors.logoutRed,
+      };
+    }
+    return {
+      label: 'Aguardando aparelho...',
+      bg: colors.warningSoft || colors.surfaceMuted,
+      fg: colors.warningText || colors.principal,
+      border: colors.warning || colors.principal,
     };
   }
   if (syncState.status === 'syncing') {
@@ -110,22 +129,43 @@ export default function SyncAppModal({ visible, onClose }) {
   const insets = useSafeAreaInsets();
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
 
-  const [unlinkedTab, setUnlinkedTab] = useState('share'); // 'share' | 'scan'
+  // 'home' shows nickname input + 2 crisp buttons; 'scan' shows camera/gallery/manual input
+  const [unlinkedView, setUnlinkedView] = useState('home');
+  const [nicknameInput, setNicknameInput] = useState(
+    () => syncState?.nickname || getDefaultDeviceNickname()
+  );
   const [manualCodeInput, setManualCodeInput] = useState('');
   const [isBusy, setIsBusy] = useState(false);
-  const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error' | 'info', text, detail? }
+  const [feedback, setFeedback] = useState(null); // { type, text, detail? }
   const [lastFailedAction, setLastFailedAction] = useState(null);
   const [copyFeedback, setCopyFeedback] = useState('');
   const [showScanner, setShowScanner] = useState(false);
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
 
-  // Web live QR scanner refs
   const webVideoRef = useRef(null);
   const webCanvasRef = useRef(null);
   const webStreamRef = useRef(null);
   const webScanIntervalRef = useRef(null);
   const webFileInputRef = useRef(null);
   const scanLockRef = useRef(false);
+
+  const participants = useMemo(
+    () => (Array.isArray(syncState?.participants) ? syncState.participants : []),
+    [syncState?.participants]
+  );
+  const otherPeers = useMemo(
+    () => participants.filter((p) => p?.deviceId !== syncState?.deviceId),
+    [participants, syncState?.deviceId]
+  );
+  const hasConnectedPeer = participants.length >= 2;
+  const connectedPeerNames = useMemo(
+    () =>
+      otherPeers
+        .map((p) => p?.nickname)
+        .filter(Boolean)
+        .join(', '),
+    [otherPeers]
+  );
 
   const stopWebScanner = useCallback(() => {
     if (webScanIntervalRef.current) {
@@ -149,22 +189,40 @@ export default function SyncAppModal({ visible, onClose }) {
     if (!visible) {
       stopWebScanner();
       setShowScanner(false);
+      setUnlinkedView('home');
       setFeedback(null);
       setLastFailedAction(null);
       setCopyFeedback('');
       scanLockRef.current = false;
-    } else if (!syncState?.isConfigured) {
-      setFeedback({
-        type: 'error',
-        text: getSupabaseConfigError(),
-        detail:
-          'Variáveis EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY não definidas neste build.',
-      });
+    } else {
+      setNicknameInput(syncState?.nickname || getDefaultDeviceNickname());
+      if (!syncState?.isConfigured) {
+        setFeedback({
+          type: 'error',
+          text: getSupabaseConfigError(),
+          detail:
+            'Variáveis EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY não definidas neste build.',
+        });
+      }
     }
     return () => {
       stopWebScanner();
     };
-  }, [visible, stopWebScanner, syncState?.isConfigured]);
+  }, [visible, stopWebScanner, syncState?.isConfigured, syncState?.nickname]);
+
+  // Ensure scanner/temp banners reset when peer disconnects bilaterally
+  useEffect(() => {
+    if (visible && !syncState?.isLinked && syncState?.peerDisconnectedNotice) {
+      setUnlinkedView('home');
+      setFeedback(null);
+      setShowUnlinkConfirm(false);
+    }
+  }, [visible, syncState?.isLinked, syncState?.peerDisconnectedNotice]);
+
+  const handleSaveNicknameBlur = async () => {
+    const saved = await setDeviceNickname(nicknameInput);
+    setNicknameInput(saved);
+  };
 
   const handleJoinWithRawCode = useCallback(
     async (rawCode) => {
@@ -184,9 +242,11 @@ export default function SyncAppModal({ visible, onClose }) {
       setIsBusy(true);
       setFeedback(null);
       setLastFailedAction(null);
+      clearPeerDisconnectedNotice();
       try {
-        await joinSyncRoom(parsedId);
+        await joinSyncRoom(parsedId, nicknameInput);
         setManualCodeInput('');
+        setUnlinkedView('home');
         setFeedback({
           type: 'success',
           text: 'Aparelho vinculado e dados mesclados com sucesso!',
@@ -206,10 +266,10 @@ export default function SyncAppModal({ visible, onClose }) {
         scanLockRef.current = false;
       }
     },
-    [stopWebScanner]
+    [stopWebScanner, nicknameInput]
   );
 
-  // Start Web live getUserMedia + jsQR loop when showScanner opens on Web
+  // Web live getUserMedia + jsQR scanner loop
   useEffect(() => {
     if (!visible || !showScanner || Platform.OS !== 'web') {
       stopWebScanner();
@@ -311,16 +371,14 @@ export default function SyncAppModal({ visible, onClose }) {
 
   const handleStartSharing = async () => {
     if (isBusy) return;
-    setUnlinkedTab('share');
     setIsBusy(true);
     setFeedback(null);
     setLastFailedAction(null);
+    clearPeerDisconnectedNotice();
     try {
-      await startSharingRoom();
-      setFeedback({
-        type: 'success',
-        text: 'Sala criada! Escaneie o QR Code no outro aparelho ou navegador.',
-      });
+      const saved = await setDeviceNickname(nicknameInput);
+      setNicknameInput(saved);
+      await startSharingRoom(saved);
     } catch (err) {
       console.error('[SyncAppModal] Erro ao iniciar compartilhamento:', err);
       setLastFailedAction({ type: 'share' });
@@ -334,6 +392,15 @@ export default function SyncAppModal({ visible, onClose }) {
     } finally {
       setIsBusy(false);
     }
+  };
+
+  const handleGoToScanView = async () => {
+    clearPeerDisconnectedNotice();
+    setFeedback(null);
+    setLastFailedAction(null);
+    const saved = await setDeviceNickname(nicknameInput);
+    setNicknameInput(saved);
+    setUnlinkedView('scan');
   };
 
   const handleOpenScanner = async () => {
@@ -469,8 +536,21 @@ export default function SyncAppModal({ visible, onClose }) {
       await handleJoinWithRawCode(lastFailedAction.rawCode);
     } else if (lastFailedAction?.type === 'force' || syncState?.isLinked) {
       await handleForceSync();
-    } else if (unlinkedTab === 'share') {
+    } else {
       await handleStartSharing();
+    }
+  };
+
+  const handleCancelWaitingRoom = async () => {
+    if (isBusy) return;
+    setIsBusy(true);
+    setFeedback(null);
+    setLastFailedAction(null);
+    try {
+      await unlinkSyncRoom();
+      setUnlinkedView('home');
+    } finally {
+      setIsBusy(false);
     }
   };
 
@@ -480,10 +560,10 @@ export default function SyncAppModal({ visible, onClose }) {
     setLastFailedAction(null);
     try {
       await unlinkSyncRoom();
-      setUnlinkedTab('share');
+      setUnlinkedView('home');
       setFeedback({
         type: 'info',
-        text: 'Aparelho desvinculado. Todas as suas listas e lembretes continuam salvos localmente.',
+        text: 'Aparelho desvinculado. O outro dispositivo conectado também foi encerrado, e suas listas continuam salvas localmente.',
       });
     } finally {
       setIsBusy(false);
@@ -491,9 +571,16 @@ export default function SyncAppModal({ visible, onClose }) {
   };
 
   const qrValue = buildSyncQrValue(syncState?.roomId);
-  const badge = getStatusBadgeMeta(syncState, colors);
+  const badge = getStatusBadgeMeta(syncState, colors, hasConnectedPeer);
+
   const effectiveBanner =
     feedback ||
+    (!syncState?.isLinked && syncState?.peerDisconnectedNotice
+      ? {
+          type: 'info',
+          text: syncState.peerDisconnectedNotice,
+        }
+      : null) ||
     (syncState?.isLinked &&
     (syncState.status === 'error' ||
       syncState.status === 'reconnecting' ||
@@ -596,14 +683,14 @@ export default function SyncAppModal({ visible, onClose }) {
                       { backgroundColor: badge.fg },
                     ]}
                   />
-                  <Text
-                    style={[styles.statusPillText, { color: badge.fg }]}
-                  >
+                  <Text style={[styles.statusPillText, { color: badge.fg }]}>
                     {badge.label}
                   </Text>
                 </View>
 
-                {syncState?.isLinked && syncState?.lastSyncedAt ? (
+                {syncState?.isLinked &&
+                hasConnectedPeer &&
+                syncState?.lastSyncedAt ? (
                   <Text
                     style={[
                       styles.statusTimeText,
@@ -615,11 +702,37 @@ export default function SyncAppModal({ visible, onClose }) {
                 ) : null}
               </View>
 
-              <Text style={[styles.statusDesc, { color: colors.textMuted }]}>
-                {syncState?.isLinked
-                  ? 'Listas, itens e lembretes estão espelhados em tempo real entre os aparelhos vinculados, sem precisar de login.'
-                  : 'Espelhe suas listas e lembretes em tempo real entre celular Android e navegador Web usando apenas um QR Code.'}
-              </Text>
+              {syncState?.isLinked ? (
+                hasConnectedPeer ? (
+                  <>
+                    <Text
+                      style={[
+                        styles.connectedPeersText,
+                        { color: colors.textoEscuro },
+                      ]}
+                    >
+                      Conectado com:{' '}
+                      <Text style={{ color: colors.principal }}>
+                        {connectedPeerNames || 'Outro aparelho'}
+                      </Text>
+                    </Text>
+                    <Text style={[styles.statusDesc, { color: colors.textMuted }]}>
+                      Listas, itens e lembretes estão espelhados em tempo real
+                      entre os dispositivos, sem precisar de login.
+                    </Text>
+                  </>
+                ) : (
+                  <Text style={[styles.statusDesc, { color: colors.textMuted }]}>
+                    Aguardando outro aparelho ler o QR Code... Assim que o outro
+                    dispositivo escanear, a sincronização será ativada na hora.
+                  </Text>
+                )
+              ) : (
+                <Text style={[styles.statusDesc, { color: colors.textMuted }]}>
+                  Espelhe suas listas e lembretes em tempo real entre celular
+                  Android e navegador Web usando apenas um QR Code.
+                </Text>
+              )}
             </View>
 
             {effectiveBanner ? (
@@ -637,7 +750,11 @@ export default function SyncAppModal({ visible, onClose }) {
                       effectiveBanner.type === 'error'
                         ? colors.logoutRed
                         : colors.borderColor,
-                    borderWidth: effectiveBanner.type === 'error' ? 1 : 0,
+                    borderWidth:
+                      effectiveBanner.type === 'error' ||
+                      effectiveBanner.type === 'info'
+                        ? 1
+                        : 0,
                     borderRadius: Math.min(12, radiusButton),
                   },
                 ]}
@@ -708,7 +825,7 @@ export default function SyncAppModal({ visible, onClose }) {
               </View>
             ) : null}
 
-            {/* VIEW 1: ALREADY LINKED */}
+            {/* VIEW 1: QR CODE / LINKED ROOM */}
             {syncState?.isLinked ? (
               <>
                 <View
@@ -725,7 +842,9 @@ export default function SyncAppModal({ visible, onClose }) {
                   <Text
                     style={[styles.sectionTitle, { color: colors.textoEscuro }]}
                   >
-                    QR Code deste Vínculo (adicionar outro aparelho)
+                    {hasConnectedPeer
+                      ? 'QR Code deste Vínculo'
+                      : 'Escaneie no Outro Aparelho'}
                   </Text>
 
                   <View style={styles.qrFrame}>
@@ -774,204 +893,41 @@ export default function SyncAppModal({ visible, onClose }) {
                   </TouchableOpacity>
                 </View>
 
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  disabled={isBusy}
-                  onPress={handleForceSync}
-                  style={[
-                    styles.primaryActionBtn,
-                    {
-                      backgroundColor: colors.principal,
-                      borderRadius: radiusButton,
-                      opacity: isBusy ? 0.7 : 1,
-                    },
-                  ]}
-                >
-                  {isBusy ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={colors.textoPrincipal}
-                    />
-                  ) : (
-                    <>
-                      <FontAwesome6
-                        name="arrows-rotate"
-                        size={14}
-                        color={colors.textoPrincipal}
-                      />
-                      <Text
-                        style={[
-                          styles.primaryActionText,
-                          { color: colors.textoPrincipal },
-                        ]}
-                      >
-                        Forçar Sincronização Agora
-                      </Text>
-                    </>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  disabled={isBusy}
-                  onPress={() => setShowUnlinkConfirm(true)}
-                  style={[
-                    styles.dangerOutlineBtn,
-                    {
-                      backgroundColor: colors.dangerSoft,
-                      borderColor: colors.logoutRed,
-                      borderRadius: radiusButton,
-                      borderWidth: 1,
-                    },
-                  ]}
-                >
-                  <FontAwesome6
-                    name="link-slash"
-                    size={14}
-                    color={colors.logoutRed}
-                  />
-                  <Text
-                    style={[
-                      styles.dangerOutlineText,
-                      { color: colors.logoutRed },
-                    ]}
-                  >
-                    Desvincular Aparelho
-                  </Text>
-                </TouchableOpacity>
-              </>
-            ) : (
-              /* VIEW 2: NOT LINKED YET */
-              <>
-                <View style={styles.modeTabsRow}>
+                {!hasConnectedPeer ? (
                   <TouchableOpacity
                     activeOpacity={0.85}
-                    onPress={() => {
-                      setUnlinkedTab('share');
-                      setFeedback(null);
-                    }}
+                    disabled={isBusy}
+                    onPress={handleCancelWaitingRoom}
                     style={[
-                      styles.modeTabBtn,
-                      {
-                        backgroundColor:
-                          unlinkedTab === 'share'
-                            ? colors.principal
-                            : colors.surfaceMuted,
-                        borderColor:
-                          unlinkedTab === 'share'
-                            ? colors.principal
-                            : colors.borderColor,
-                        borderRadius: radiusButton,
-                        borderWidth,
-                      },
-                    ]}
-                  >
-                    <FontAwesome6
-                      name="qrcode"
-                      size={14}
-                      color={
-                        unlinkedTab === 'share'
-                          ? colors.textoPrincipal
-                          : colors.textoEscuro
-                      }
-                    />
-                    <Text
-                      style={[
-                        styles.modeTabText,
-                        {
-                          color:
-                            unlinkedTab === 'share'
-                              ? colors.textoPrincipal
-                              : colors.textoEscuro,
-                        },
-                      ]}
-                    >
-                      Compartilhar QR
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    onPress={() => {
-                      setUnlinkedTab('scan');
-                      setFeedback(null);
-                    }}
-                    style={[
-                      styles.modeTabBtn,
-                      {
-                        backgroundColor:
-                          unlinkedTab === 'scan'
-                            ? colors.principal
-                            : colors.surfaceMuted,
-                        borderColor:
-                          unlinkedTab === 'scan'
-                            ? colors.principal
-                            : colors.borderColor,
-                        borderRadius: radiusButton,
-                        borderWidth,
-                      },
-                    ]}
-                  >
-                    <FontAwesome6
-                      name="camera"
-                      size={14}
-                      color={
-                        unlinkedTab === 'scan'
-                          ? colors.textoPrincipal
-                          : colors.textoEscuro
-                      }
-                    />
-                    <Text
-                      style={[
-                        styles.modeTabText,
-                        {
-                          color:
-                            unlinkedTab === 'scan'
-                              ? colors.textoPrincipal
-                              : colors.textoEscuro,
-                        },
-                      ]}
-                    >
-                      Ler QR Code
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {unlinkedTab === 'share' ? (
-                  <View
-                    style={[
-                      styles.sectionBox,
+                      styles.secondaryActionBtn,
                       {
                         backgroundColor: colors.surfaceMuted,
                         borderColor: colors.borderColor,
-                        borderRadius: radiusCard,
+                        borderRadius: radiusButton,
                         borderWidth,
                       },
                     ]}
                   >
+                    <FontAwesome6
+                      name="arrow-left"
+                      size={13}
+                      color={colors.textoEscuro}
+                    />
                     <Text
                       style={[
-                        styles.sectionTitle,
+                        styles.secondaryActionText,
                         { color: colors.textoEscuro },
                       ]}
                     >
-                      Compartilhar QR Code deste Aparelho
+                      Cancelar / Voltar
                     </Text>
-                    <Text
-                      style={[styles.helperText, { color: colors.textMuted }]}
-                    >
-                      Abra{' '}
-                      <Text style={{ fontWeight: 'bold' }}>
-                        Sincronizar App &gt; Ler QR Code
-                      </Text>{' '}
-                      no outro celular ou navegador para espelhar seus dados
-                      automaticamente.
-                    </Text>
-
+                  </TouchableOpacity>
+                ) : (
+                  <>
                     <TouchableOpacity
                       activeOpacity={0.85}
                       disabled={isBusy}
-                      onPress={handleStartSharing}
+                      onPress={handleForceSync}
                       style={[
                         styles.primaryActionBtn,
                         {
@@ -989,8 +945,8 @@ export default function SyncAppModal({ visible, onClose }) {
                       ) : (
                         <>
                           <FontAwesome6
-                            name="qrcode"
-                            size={15}
+                            name="arrows-rotate"
+                            size={14}
                             color={colors.textoPrincipal}
                           />
                           <Text
@@ -999,52 +955,202 @@ export default function SyncAppModal({ visible, onClose }) {
                               { color: colors.textoPrincipal },
                             ]}
                           >
-                            Gerar QR Code de Sincronização
+                            Forçar Sincronização Agora
                           </Text>
                         </>
                       )}
                     </TouchableOpacity>
-                  </View>
-                ) : (
-                  <View
-                    style={[
-                      styles.sectionBox,
-                      {
-                        backgroundColor: colors.surfaceMuted,
-                        borderColor: colors.borderColor,
-                        borderRadius: radiusCard,
-                        borderWidth,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.sectionTitle,
-                        { color: colors.textoEscuro },
-                      ]}
-                    >
-                      Conectar a Outro Aparelho
-                    </Text>
-                    <Text
-                      style={[styles.helperText, { color: colors.textMuted }]}
-                    >
-                      Escaneie o QR Code exibido no outro aparelho ou cole o
-                      código de sincronização abaixo.
-                    </Text>
 
                     <TouchableOpacity
                       activeOpacity={0.85}
                       disabled={isBusy}
-                      onPress={handleOpenScanner}
+                      onPress={() => setShowUnlinkConfirm(true)}
                       style={[
-                        styles.primaryActionBtn,
+                        styles.dangerOutlineBtn,
                         {
-                          backgroundColor: colors.principal,
+                          backgroundColor: colors.dangerSoft,
+                          borderColor: colors.logoutRed,
                           borderRadius: radiusButton,
-                          opacity: isBusy ? 0.7 : 1,
+                          borderWidth: 1,
                         },
                       ]}
                     >
+                      <FontAwesome6
+                        name="link-slash"
+                        size={14}
+                        color={colors.logoutRed}
+                      />
+                      <Text
+                        style={[
+                          styles.dangerOutlineText,
+                          { color: colors.logoutRed },
+                        ]}
+                      >
+                        Desvincular Aparelho
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+              </>
+            ) : unlinkedView === 'home' ? (
+              /* VIEW 2A: UNLINKED HOME (CLEAN, ZERO REDUNDANCY) */
+              <View style={styles.unlinkedContainer}>
+                <View
+                  style={[
+                    styles.sectionBox,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      borderColor: colors.borderColor,
+                      borderRadius: radiusCard,
+                      borderWidth,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.inputLabel,
+                      { color: colors.textoEscuro },
+                    ]}
+                  >
+                    Seu Nome ou Apelido
+                  </Text>
+                  <TextInput
+                    value={nicknameInput}
+                    onChangeText={setNicknameInput}
+                    onBlur={handleSaveNicknameBlur}
+                    placeholder="Ex.: Ernane, Celular, Notebook..."
+                    placeholderTextColor={colors.textMuted}
+                    maxLength={40}
+                    autoCapitalize="words"
+                    style={[
+                      styles.nicknameInput,
+                      {
+                        backgroundColor: colors.inputBackground,
+                        borderColor: colors.borderColor,
+                        borderRadius: radiusInput,
+                        borderWidth,
+                        color: colors.textoEscuro,
+                      },
+                    ]}
+                  />
+                  <Text
+                    style={[styles.privacyNote, { color: colors.textMuted }]}
+                  >
+                    Este nome fica salvo apenas neste aparelho e é usado somente
+                    para identificar seu dispositivo enquanto estiver
+                    sincronizado.
+                  </Text>
+                </View>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={isBusy}
+                  onPress={handleStartSharing}
+                  style={[
+                    styles.primaryActionBtn,
+                    {
+                      backgroundColor: colors.principal,
+                      borderRadius: radiusButton,
+                      opacity: isBusy ? 0.7 : 1,
+                    },
+                  ]}
+                >
+                  {isBusy ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.textoPrincipal}
+                    />
+                  ) : (
+                    <>
+                      <FontAwesome6
+                        name="qrcode"
+                        size={15}
+                        color={colors.textoPrincipal}
+                      />
+                      <Text
+                        style={[
+                          styles.primaryActionText,
+                          { color: colors.textoPrincipal },
+                        ]}
+                      >
+                        Compartilhar QR Code
+                      </Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={isBusy}
+                  onPress={handleGoToScanView}
+                  style={[
+                    styles.secondaryActionBtn,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: colors.principal,
+                      borderRadius: radiusButton,
+                      borderWidth: 1.5,
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name="camera"
+                    size={15}
+                    color={colors.principal}
+                  />
+                  <Text
+                    style={[
+                      styles.secondaryActionText,
+                      { color: colors.principal },
+                    ]}
+                  >
+                    Ler QR Code
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              /* VIEW 2B: SCAN / CONNECT TO ANOTHER DEVICE */
+              <View
+                style={[
+                  styles.sectionBox,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.borderColor,
+                    borderRadius: radiusCard,
+                    borderWidth,
+                  },
+                ]}
+              >
+                <Text
+                  style={[styles.sectionTitle, { color: colors.textoEscuro }]}
+                >
+                  Conectar a Outro Aparelho
+                </Text>
+                <Text style={[styles.helperText, { color: colors.textMuted }]}>
+                  Escaneie o QR Code exibido no outro aparelho ou cole o código
+                  de sincronização abaixo.
+                </Text>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={isBusy}
+                  onPress={handleOpenScanner}
+                  style={[
+                    styles.primaryActionBtn,
+                    {
+                      backgroundColor: colors.principal,
+                      borderRadius: radiusButton,
+                      opacity: isBusy ? 0.7 : 1,
+                    },
+                  ]}
+                >
+                  {isBusy ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.textoPrincipal}
+                    />
+                  ) : (
+                    <>
                       <FontAwesome6
                         name="camera"
                         size={15}
@@ -1058,95 +1164,128 @@ export default function SyncAppModal({ visible, onClose }) {
                       >
                         Abrir Câmera para Ler QR Code
                       </Text>
-                    </TouchableOpacity>
+                    </>
+                  )}
+                </TouchableOpacity>
 
-                    {Platform.OS === 'web' ? (
-                      <>
-                        <TouchableOpacity
-                          activeOpacity={0.85}
-                          disabled={isBusy}
-                          onPress={() => webFileInputRef.current?.click()}
-                          style={[
-                            styles.secondaryActionBtn,
-                            {
-                              backgroundColor: colors.card,
-                              borderColor: colors.principal,
-                              borderRadius: radiusButton,
-                              borderWidth: 1.5,
-                              marginTop: 10,
-                            },
-                          ]}
-                        >
-                          <FontAwesome6
-                            name="image"
-                            size={14}
-                            color={colors.principal}
-                          />
-                          <Text
-                            style={[
-                              styles.secondaryActionText,
-                              { color: colors.principal },
-                            ]}
-                          >
-                            Escolher imagem com QR Code
-                          </Text>
-                        </TouchableOpacity>
-                        <input
-                          ref={webFileInputRef}
-                          type="file"
-                          accept="image/*"
-                          style={{ display: 'none' }}
-                          onChange={handleWebGalleryQrFile}
-                        />
-                      </>
-                    ) : null}
-
-                    <View style={styles.manualRow}>
-                      <TextInput
-                        value={manualCodeInput}
-                        onChangeText={setManualCodeInput}
-                        placeholder="Cole o código mlc-sync://..."
-                        placeholderTextColor={colors.textMuted}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        style={[
-                          styles.manualInput,
-                          {
-                            backgroundColor: colors.inputBackground,
-                            borderColor: colors.borderColor,
-                            borderRadius: radiusInput,
-                            borderWidth,
-                            color: colors.textoEscuro,
-                          },
-                        ]}
+                {Platform.OS === 'web' ? (
+                  <>
+                    <TouchableOpacity
+                      activeOpacity={0.85}
+                      disabled={isBusy}
+                      onPress={() => webFileInputRef.current?.click()}
+                      style={[
+                        styles.secondaryActionBtn,
+                        {
+                          backgroundColor: colors.card,
+                          borderColor: colors.principal,
+                          borderRadius: radiusButton,
+                          borderWidth: 1.5,
+                          marginTop: 10,
+                        },
+                      ]}
+                    >
+                      <FontAwesome6
+                        name="image"
+                        size={14}
+                        color={colors.principal}
                       />
-                      <TouchableOpacity
-                        activeOpacity={0.85}
-                        disabled={isBusy || !manualCodeInput.trim()}
-                        onPress={() => handleJoinWithRawCode(manualCodeInput)}
+                      <Text
                         style={[
-                          styles.connectBtn,
-                          {
-                            backgroundColor: manualCodeInput.trim()
-                              ? colors.principal
-                              : colors.disabledBackground,
-                            borderRadius: radiusButton,
-                          },
+                          styles.secondaryActionText,
+                          { color: colors.principal },
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.connectBtnText,
-                            { color: colors.textoPrincipal },
-                          ]}
-                        >
-                          Conectar
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                )}
-              </>
+                        Escolher imagem com QR Code
+                      </Text>
+                    </TouchableOpacity>
+                    <input
+                      ref={webFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={handleWebGalleryQrFile}
+                    />
+                  </>
+                ) : null}
+
+                <View style={styles.manualRow}>
+                  <TextInput
+                    value={manualCodeInput}
+                    onChangeText={setManualCodeInput}
+                    placeholder="Cole o código mlc-sync://..."
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    style={[
+                      styles.manualInput,
+                      {
+                        backgroundColor: colors.inputBackground,
+                        borderColor: colors.borderColor,
+                        borderRadius: radiusInput,
+                        borderWidth,
+                        color: colors.textoEscuro,
+                      },
+                    ]}
+                  />
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    disabled={isBusy || !manualCodeInput.trim()}
+                    onPress={() => handleJoinWithRawCode(manualCodeInput)}
+                    style={[
+                      styles.connectBtn,
+                      {
+                        backgroundColor: manualCodeInput.trim()
+                          ? colors.principal
+                          : colors.disabledBackground,
+                        borderRadius: radiusButton,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.connectBtnText,
+                        { color: colors.textoPrincipal },
+                      ]}
+                    >
+                      Conectar
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={isBusy}
+                  onPress={() => {
+                    setUnlinkedView('home');
+                    setFeedback(null);
+                  }}
+                  style={[
+                    styles.secondaryActionBtn,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: colors.borderColor,
+                      borderRadius: radiusButton,
+                      borderWidth,
+                      marginTop: 12,
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name="arrow-left"
+                    size={13}
+                    color={colors.textoEscuro}
+                  />
+                  <Text
+                    style={[
+                      styles.secondaryActionText,
+                      { color: colors.textoEscuro },
+                    ]}
+                  >
+                    Voltar
+                  </Text>
+                </TouchableOpacity>
+              </View>
             )}
           </ScrollView>
         </View>
@@ -1227,7 +1366,7 @@ export default function SyncAppModal({ visible, onClose }) {
       <ConfirmModal
         visible={showUnlinkConfirm}
         title="Desvincular Aparelho"
-        message="Deseja encerrar o espelhamento em tempo real neste aparelho? Suas listas, itens e lembretes continuarão salvos localmente normalmente."
+        message="Deseja encerrar o espelhamento em tempo real? O outro aparelho conectado também será desvinculado automaticamente, e todas as suas listas, itens e lembretes continuarão salvos localmente."
         confirmLabel="Desvincular"
         onCancel={() => setShowUnlinkConfirm(false)}
         onConfirm={handleConfirmUnlink}
@@ -1308,6 +1447,11 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '600',
   },
+  connectedPeersText: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
   statusDesc: {
     fontSize: 12.5,
     lineHeight: 18,
@@ -1340,22 +1484,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  modeTabsRow: {
-    flexDirection: 'row',
+  unlinkedContainer: {
     gap: 10,
   },
-  modeTabBtn: {
-    flex: 1,
-    minHeight: 42,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    paddingHorizontal: 10,
-  },
-  modeTabText: {
-    fontSize: 13,
+  inputLabel: {
+    fontSize: 13.5,
     fontWeight: '700',
+    marginBottom: 6,
+  },
+  nicknameInput: {
+    height: 44,
+    paddingHorizontal: 12,
+    fontSize: 14,
+  },
+  privacyNote: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    marginTop: 7,
   },
   sectionBox: {
     padding: 14,
@@ -1386,7 +1531,7 @@ const styles = StyleSheet.create({
   },
   primaryActionBtn: {
     width: '100%',
-    minHeight: 44,
+    minHeight: 45,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1399,7 +1544,7 @@ const styles = StyleSheet.create({
   },
   secondaryActionBtn: {
     width: '100%',
-    minHeight: 42,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

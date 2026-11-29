@@ -76,8 +76,8 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
   - **Material You Escuro** — contraparte escura tonal (`#111318` / `#1D2026`), destaque suave (`#A8C7FA`) e texto de alto contraste (`#E2E2E9`)
   - **Matrix Neon** — tema escuro de alto contraste verde fósforo com geometria reta/tech
 - **Onboarding Compacto e Revisitável:** Tela inicial de boas-vindas com cabeçalho enxuto, 4 guias práticos diretos ao ponto e bloco unificado de **Câmera e Fotos das Etiquetas** (salvamento das fotos, som da câmera e retenção automática sincronizados diretamente com `Configurações`, persistido em `@mlc_offline:onboarding_completed`), podendo ser revista a qualquer momento pelo botão **"Rever Tela de Boas-Vindas (Onboarding)"** em **Configurações > Ajuda**.
-- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.1.1`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade sem cadastro (`100%` local quando não sincronizado) e link do repositório oficial (`Sobre`).
-- **Sincronizar App em Tempo Real via QR Code (sem Login):** Em **Configurações > Sincronizar App**, gere um QR Code (`mlc-sync://<room_id>`) ou escaneie com a câmera (Android e Web, incluindo leitura de imagem na galeria Web ou colagem de código) para espelhar listas, itens e lembretes em tempo real entre dispositivos (**Android ↔ Web**, **Android ↔ Android**, **Web ↔ Web**) com `upsert` idempotente, fallback automático por polling (`10s`), diagnóstico transparente de erros e reenvio automático offline.
+- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.1.2`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade sem cadastro (`100%` local quando não sincronizado) e link do repositório oficial (`Sobre`).
+- **Sincronizar App em Tempo Real via QR Code (sem Login) e Desvinculação Bilateral:** Em **Configurações > Sincronizar App**, informe um **Nome ou Apelido local** (salvo apenas no aparelho e usado só enquanto sincronizado) e escolha entre **Compartilhar QR Code** ou **Ler QR Code** (câmera Android/Web, imagem `jsQR` ou colagem de código). O sistema exibe a presença do outro dispositivo (**Conectado com: ...**), sincroniza com `upsert` idempotente + fallback automático por polling (`10s`), diagnostica erros reais e realiza **desvinculação bilateral automática** quando um dos aparelhos encerra a conexão.
 - **Resiliência, Privacidade (LGPD) e Telemetria Local:** Proteção global com `<ErrorBoundary>`, logs técnicos locais anônimos em conformidade com a LGPD (com versão/build, registro de falhas e telemetria comparando preenchimento automático vs. editado manualmente, sem coleta de dados pessoais), otimização com `React.memo` e confirmações seguras via `ConfirmModal`.
 
 ---
@@ -324,7 +324,7 @@ npm run build:apk
 Ao final do processo, o arquivo estará pronto em:
 
 ```text
-builds/minha-lista-compras-v1.1.1.apk
+builds/minha-lista-compras-v1.1.2.apk
 ```
 
 > **Dica:** A pasta `builds/` e arquivos `*.apk` estão listados no `.gitignore` para evitar o versionamento acidental de binários no repositório.
