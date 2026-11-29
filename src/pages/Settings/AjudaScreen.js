@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import globalStyles from '../../../components/StyleSheet/Styles';
 import { useAppSettings } from '../../context/AppSettingsContext';
 
-const HELP_SECTIONS = [
+export const HELP_SECTIONS = [
   {
     id: 'lists',
     icon: 'cart-shopping',

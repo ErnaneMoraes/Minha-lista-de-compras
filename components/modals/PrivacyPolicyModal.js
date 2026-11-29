@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -89,6 +90,7 @@ export default function PrivacyPolicyModal({ visible, onClose }) {
           </View>
 
           <ScrollView
+            style={styles.bodyScroll}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.bodyContent}
           >
@@ -251,9 +253,11 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   card: {
-    width: '100%',
-    maxWidth: 460,
-    maxHeight: '90%',
+    width: '92%',
+    maxWidth: 480,
+    maxHeight: Platform.OS === 'web' ? '85dvh' : '85%',
+    borderRadius: 20,
+    overflow: 'hidden',
     padding: 18,
   },
   headerRow: {
@@ -287,9 +291,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  bodyScroll: {
+    flexShrink: 1,
+  },
   bodyContent: {
     gap: 10,
-    paddingBottom: 6,
+    paddingBottom: 16,
   },
   sectionCard: {
     padding: 12,

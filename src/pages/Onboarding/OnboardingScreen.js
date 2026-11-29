@@ -92,6 +92,15 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
       ? { height: '100dvh', maxHeight: '100dvh', overflow: 'hidden' }
       : { flex: 1 };
 
+  const frostedCardBg = darkMode
+    ? 'rgba(30, 41, 59, 0.55)'
+    : 'rgba(226, 232, 240, 0.65)';
+  const frostedCardBorder = 'rgba(148, 163, 184, 0.25)';
+  const webBlurInnerStyle =
+    Platform.OS === 'web'
+      ? { filter: 'blur(4px)', userSelect: 'none' }
+      : null;
+
   return (
     <View
       style={[
@@ -199,19 +208,20 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                 style={[
                   styles.guidanceCard,
                   {
-                    backgroundColor: colors.card,
+                    backgroundColor: isCurrent ? colors.card : frostedCardBg,
                     borderColor: isCurrent
                       ? colors.principal
-                      : colors.borderColor,
+                      : frostedCardBorder,
                     borderRadius: radiusCard,
-                    borderWidth: isCurrent ? 2 : borderWidth,
+                    borderWidth: isCurrent ? 2 : 1,
                   },
                 ]}
               >
                 <View
                   style={[
                     styles.guidanceInnerRow,
-                    { opacity: isCurrent ? 1 : 0.12 },
+                    { opacity: isCurrent ? 1 : 0.08 },
+                    !isCurrent ? webBlurInnerStyle : null,
                   ]}
                 >
                   <View
@@ -278,19 +288,6 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                   </View>
                 </View>
               </View>
-
-              {!isCurrent ? (
-                <View
-                  pointerEvents="none"
-                  style={[
-                    StyleSheet.absoluteFill,
-                    {
-                      backgroundColor: 'rgba(8, 12, 20, 0.88)',
-                      borderRadius: radiusCard,
-                    },
-                  ]}
-                />
-              ) : null}
             </View>
           );
         })}
@@ -314,16 +311,23 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
             style={[
               styles.photoPrefCard,
               {
-                backgroundColor: colors.card,
+                backgroundColor: isPhotoStepActive
+                  ? colors.card
+                  : frostedCardBg,
                 borderColor: isPhotoStepActive
                   ? colors.principal
-                  : colors.borderColor,
+                  : frostedCardBorder,
                 borderRadius: radiusCard,
-                borderWidth: isPhotoStepActive ? 2 : borderWidth,
+                borderWidth: isPhotoStepActive ? 2 : 1,
               },
             ]}
           >
-            <View style={{ opacity: isPhotoStepActive ? 1 : 0.12 }}>
+            <View
+              style={[
+                { opacity: isPhotoStepActive ? 1 : 0.08 },
+                !isPhotoStepActive ? webBlurInnerStyle : null,
+              ]}
+            >
               <View style={styles.photoPrefHeader}>
               <View
                 style={[
@@ -661,19 +665,6 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
             </View>
             </View>
           </View>
-
-          {!isPhotoStepActive ? (
-            <View
-              pointerEvents="none"
-              style={[
-                StyleSheet.absoluteFill,
-                {
-                  backgroundColor: 'rgba(8, 12, 20, 0.88)',
-                  borderRadius: radiusCard,
-                },
-              ]}
-            />
-          ) : null}
         </View>
 
         <View

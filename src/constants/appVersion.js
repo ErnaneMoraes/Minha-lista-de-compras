@@ -1,11 +1,20 @@
-export const APP_VERSION = '1.1.4';
-export const APP_BUILD_TAG = '2026.11.29-onboarding-mask-sync-name-gallery-zindex';
+export const APP_VERSION = '1.1.5';
+export const APP_BUILD_TAG = '2026.11.29-frosted-onboarding-uniform-modals';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.1.5, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.1.6, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.1.5',
+    date: '29/11/2026',
+    title: 'Onboarding Fosco Suave e Modais Padronizados (Ajuda, Suporte e Sobre)',
+    highlights: [
+      'Substituído o overlay preto sólido do Onboarding por efeito fosco suave nos cartões não focados (opacidade 0.08 e desfoque na Web), mantendo o cartão ativo 100% nítido e o rodapé fixo em 100dvh.',
+      'Convertidas as telas de Ajuda e Guia Rápido, Suporte e Informações e Sobre o Aplicativo para modais de cartão centralizados e roláveis (85dvh na Web / 85% no Android), seguindo o mesmo padrão visual e de rolagem do modal de Privacidade.',
+    ],
+  },
   {
     version: '1.1.4',
     date: '29/11/2026',

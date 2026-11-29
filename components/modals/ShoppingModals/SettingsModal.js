@@ -21,6 +21,9 @@ import { FontAwesome6 } from '@expo/vector-icons';
 import ConfirmModal from './ConfirmModal';
 import SyncAppModal from '../SyncAppModal';
 import PrivacyPolicyModal from '../PrivacyPolicyModal';
+import AjudaModal from '../AjudaModal';
+import SobreModal from '../SobreModal';
+import SuporteModal from '../SuporteModal';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
 import {
   THEME_LIST,
@@ -103,6 +106,7 @@ export default function SettingsModal({
   onOpenHelp,
   onOpenAbout,
   onOpenGallery,
+  onReplayOnboarding,
   onResetToHome,
 }) {
   const {
@@ -134,6 +138,9 @@ export default function SettingsModal({
   const [expandedSection, setExpandedSection] = useState(null); // null | 'themes' | 'photos' | 'backup' | 'support'
   const [isSyncModalVisible, setIsSyncModalVisible] = useState(false);
   const [isPrivacyModalVisible, setIsPrivacyModalVisible] = useState(false);
+  const [isHelpModalVisible, setIsHelpModalVisible] = useState(false);
+  const [isAboutModalVisible, setIsAboutModalVisible] = useState(false);
+  const [isSupportModalVisible, setIsSupportModalVisible] = useState(false);
   const [photoStats, setPhotoStats] = useState({
     count: 0,
     totalBytes: 0,
@@ -2840,10 +2847,7 @@ export default function SettingsModal({
                 >
                   <TouchableOpacity
                     activeOpacity={0.8}
-                    onPress={() => {
-                      closeSettings();
-                      onOpenHelp?.();
-                    }}
+                    onPress={() => setIsHelpModalVisible(true)}
                     style={[
                       styles.navItemBtn,
                       {
@@ -2899,10 +2903,7 @@ export default function SettingsModal({
 
                   <TouchableOpacity
                     activeOpacity={0.8}
-                    onPress={() => {
-                      closeSettings();
-                      onOpenAbout?.();
-                    }}
+                    onPress={() => setIsAboutModalVisible(true)}
                     style={[
                       styles.navItemBtn,
                       {
@@ -2910,6 +2911,7 @@ export default function SettingsModal({
                         borderColor: colors.borderColor,
                         borderWidth,
                         borderRadius: radiusButton,
+                        marginBottom: 8,
                       },
                     ]}
                     accessibilityLabel="Abrir tela Sobre o aplicativo"
@@ -2945,6 +2947,61 @@ export default function SettingsModal({
                         ]}
                       >
                         Versão, privacidade 100% offline e GitHub oficial.
+                      </Text>
+                    </View>
+                    <FontAwesome6
+                      name="chevron-right"
+                      size={13}
+                      color={colors.textMuted}
+                      style={{ marginLeft: 8 }}
+                    />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setIsSupportModalVisible(true)}
+                    style={[
+                      styles.navItemBtn,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: colors.borderColor,
+                        borderWidth,
+                        borderRadius: radiusButton,
+                      },
+                    ]}
+                    accessibilityLabel="Abrir Central de Suporte e Informações"
+                  >
+                    <View
+                      style={[
+                        styles.navItemIconWrap,
+                        {
+                          backgroundColor: colors.verdeSuave,
+                          borderRadius: Math.min(11, radiusButton),
+                        },
+                      ]}
+                    >
+                      <FontAwesome6
+                        name="life-ring"
+                        size={16}
+                        color={colors.badgeText || colors.principal}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.navItemTitle,
+                          { color: colors.textoEscuro },
+                        ]}
+                      >
+                        Central de Suporte
+                      </Text>
+                      <Text
+                        style={[
+                          styles.navItemDesc,
+                          { color: colors.textMuted },
+                        ]}
+                      >
+                        Acesso rápido à ajuda, privacidade e apresentação.
                       </Text>
                     </View>
                     <FontAwesome6
@@ -3988,6 +4045,29 @@ export default function SettingsModal({
       <PrivacyPolicyModal
         visible={isPrivacyModalVisible}
         onClose={() => setIsPrivacyModalVisible(false)}
+      />
+      <AjudaModal
+        visible={isHelpModalVisible}
+        onClose={() => setIsHelpModalVisible(false)}
+        onReplayOnboarding={() => {
+          closeSettings();
+          onReplayOnboarding?.();
+        }}
+      />
+      <SobreModal
+        visible={isAboutModalVisible}
+        onClose={() => setIsAboutModalVisible(false)}
+      />
+      <SuporteModal
+        visible={isSupportModalVisible}
+        onClose={() => setIsSupportModalVisible(false)}
+        onOpenHelp={() => setIsHelpModalVisible(true)}
+        onOpenAbout={() => setIsAboutModalVisible(true)}
+        onOpenPrivacy={() => setIsPrivacyModalVisible(true)}
+        onReplayOnboarding={() => {
+          closeSettings();
+          onReplayOnboarding?.();
+        }}
       />
     </Modal>
   );

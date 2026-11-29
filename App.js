@@ -261,6 +261,12 @@ function RootNavigator() {
     }
   }, [navigationRef]);
 
+  const handleReplayOnboarding = useCallback(() => {
+    if (navigationRef.isReady()) {
+      navigationRef.navigate('OnboardingReplay');
+    }
+  }, [navigationRef]);
+
   const handleOpenGallery = useCallback(() => {
     if (navigationRef.isReady()) {
       navigationRef.navigate('GaleriaEtiquetas');
@@ -582,6 +588,7 @@ function RootNavigator() {
         onOpenHelp={handleOpenHelp}
         onOpenAbout={handleOpenAbout}
         onOpenGallery={handleOpenGallery}
+        onReplayOnboarding={handleReplayOnboarding}
         onResetToHome={handleResetToHome}
       />
 
