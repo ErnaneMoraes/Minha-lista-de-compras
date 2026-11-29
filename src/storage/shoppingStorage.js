@@ -394,9 +394,11 @@ export async function loadLists() {
   }
 }
 
-export async function saveLists(lists) {
+export async function saveLists(lists, options = {}) {
   await AsyncStorage.setItem(STORAGE_KEYS.LISTS, JSON.stringify(lists));
-  emitLocalDataMutation();
+  if (!options?.silentSync) {
+    emitLocalDataMutation();
+  }
   return lists;
 }
 
@@ -1042,6 +1044,7 @@ function normalizeReminderListItems(items) {
   return items
     .filter((it) => it && String(it.name || '').trim())
     .map((it) => ({
+      ...it,
       id: it.id || generateId(),
       name: String(it.name).trim(),
       quantity: Math.max(0.1, parseDecimal(it.quantity ?? it.quantidade ?? 1) || 1),
@@ -1064,6 +1067,7 @@ export function normalizeIncomingRemindersData(rawArray) {
     if (!entry || typeof entry !== 'object') continue;
     if (Array.isArray(entry.items)) {
       reminderLists.push({
+        ...entry,
         id: entry.id || generateId(),
         name: String(entry.name || 'Lista de Lembretes').trim() || 'Lista de Lembretes',
         createdAt: entry.createdAt || new Date().toISOString(),
@@ -1113,9 +1117,11 @@ export async function loadReminderLists() {
 // Alias for compatibility
 export const loadReminders = loadReminderLists;
 
-export async function saveReminderLists(lists) {
+export async function saveReminderLists(lists, options = {}) {
   await AsyncStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify(lists));
-  emitLocalDataMutation();
+  if (!options?.silentSync) {
+    emitLocalDataMutation();
+  }
   return lists;
 }
 

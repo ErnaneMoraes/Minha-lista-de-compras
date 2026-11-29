@@ -1,11 +1,19 @@
-export const APP_VERSION = '1.2.3';
-export const APP_BUILD_TAG = '2026.11.29-pill-cta-and-reminder-origin-parity';
+export const APP_VERSION = '1.2.4';
+export const APP_BUILD_TAG = '2026.11.29-reminder-owner-root-fix';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.2.4, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.2.5, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.2.4',
+    date: '29/11/2026',
+    title: 'Correção Definitiva do Criador nos Lembretes Compartilhados',
+    highlights: [
+      'Corrigida definitivamente a identificação do criador de cada lista de lembretes compartilhada entre dispositivos, exibindo corretamente "Meu lembrete" ou "Lembrete de [Apelido]" e preservando a opção de salvar cópia ao encerrar a sincronização.',
+    ],
+  },
   {
     version: '1.2.3',
     date: '29/11/2026',
