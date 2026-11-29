@@ -1,11 +1,19 @@
-export const APP_VERSION = '1.2.4';
-export const APP_BUILD_TAG = '2026.11.29-reminder-owner-root-fix';
+export const APP_VERSION = '1.2.5';
+export const APP_BUILD_TAG = '2026.11.29-restore-tester-camera-button';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.2.5, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.2.6, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.2.5',
+    date: '29/11/2026',
+    title: 'Botão de Câmera Restaurado no Testador de Consulta',
+    highlights: [
+      'Restaurado o botão "Ler Código (Câmera)" no Testador de Consulta de Produtos nas Configurações, funcionando tanto no app Android quanto na versão Web.',
+    ],
+  },
   {
     version: '1.2.4',
     date: '29/11/2026',

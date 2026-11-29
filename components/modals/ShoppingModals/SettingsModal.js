@@ -25,6 +25,7 @@ import PrivacyPolicyModal from '../PrivacyPolicyModal';
 import AjudaModal from '../AjudaModal';
 import SobreModal from '../SobreModal';
 import SuporteModal from '../SuporteModal';
+import WebCameraCaptureModal from './WebCameraCaptureModal';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
 import {
   THEME_LIST,
@@ -191,8 +192,11 @@ export default function SettingsModal({
   };
 
   const handleOpenDiagnosticScanner = async () => {
-    if (Platform.OS === 'web') return;
     eanScannerLockRef.current = false;
+    if (Platform.OS === 'web') {
+      setShowEanScannerModal(true);
+      return;
+    }
     if (!cameraPermission?.granted) {
       const granted = await requestCameraPermission().catch(() => ({
         granted: false,
@@ -1166,13 +1170,13 @@ export default function SettingsModal({
             marginBottom: 8,
           }}
         >
-          2. Testador de Consulta API (Câmera / EAN)
+          2. Testador de Consulta de Produtos
         </Text>
 
         <TextInput
           value={apiTestQuery}
           onChangeText={(txt) => setApiTestQuery(txt.replace(/[^\d]/g, ''))}
-          placeholder="Digite ou escaneie o EAN (ex: 789...)"
+          placeholder="Digite ou escaneie o código de barras (ex: 789...)"
           placeholderTextColor={colors.textMuted}
           keyboardType="numeric"
           autoCapitalize="none"
@@ -1193,38 +1197,36 @@ export default function SettingsModal({
         />
 
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          {Platform.OS !== 'web' ? (
-            <TouchableOpacity
-              activeOpacity={0.85}
-              disabled={isApiTestRunning}
-              onPress={handleOpenDiagnosticScanner}
+          <TouchableOpacity
+            activeOpacity={0.85}
+            disabled={isApiTestRunning}
+            onPress={handleOpenDiagnosticScanner}
+            style={[
+              styles.diagGridBtn,
+              {
+                backgroundColor: colors.verdeSuave,
+                borderColor: colors.principal,
+                borderRadius: Math.min(10, radiusButton),
+                opacity: isApiTestRunning ? 0.6 : 1,
+              },
+            ]}
+            accessibilityLabel="Ler código de barras pela câmera"
+          >
+            <FontAwesome6
+              name="barcode"
+              size={13}
+              color={colors.badgeText || colors.principal}
+            />
+            <Text
               style={[
-                styles.diagGridBtn,
-                {
-                  backgroundColor: colors.verdeSuave,
-                  borderColor: colors.principal,
-                  borderRadius: Math.min(10, radiusButton),
-                  opacity: isApiTestRunning ? 0.6 : 1,
-                },
+                styles.diagGridBtnText,
+                { color: colors.badgeText || colors.principal },
               ]}
-              accessibilityLabel="Escanear código de barras pela câmera"
+              numberOfLines={1}
             >
-              <FontAwesome6
-                name="barcode"
-                size={13}
-                color={colors.badgeText || colors.principal}
-              />
-              <Text
-                style={[
-                  styles.diagGridBtnText,
-                  { color: colors.badgeText || colors.principal },
-                ]}
-                numberOfLines={1}
-              >
-                Escanear
-              </Text>
-            </TouchableOpacity>
-          ) : null}
+              Ler Código (Câmera)
+            </Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             activeOpacity={0.85}
@@ -1239,7 +1241,7 @@ export default function SettingsModal({
                 opacity: isApiTestRunning || !apiTestQuery.trim() ? 0.6 : 1,
               },
             ]}
-            accessibilityLabel="Consultar EAN na API Open Food Facts"
+            accessibilityLabel="Consultar produto pelo código de barras"
           >
             {isApiTestRunning ? (
               <ActivityIndicator size="small" color={colors.textoPrincipal} />
@@ -1262,18 +1264,16 @@ export default function SettingsModal({
           </TouchableOpacity>
         </View>
 
-        {Platform.OS === 'web' ? (
-          <Text
-            style={{
-              fontSize: 11,
-              color: colors.textMuted,
-              marginTop: 8,
-              lineHeight: 16,
-            }}
-          >
-            Leitura rápida otimizada no app Android. Na versão Web de testes, digite o nome ou EAN manualmente.
-          </Text>
-        ) : null}
+        <Text
+          style={{
+            fontSize: 11,
+            color: colors.textMuted,
+            marginTop: 8,
+            lineHeight: 16,
+          }}
+        >
+          Aponte a câmera para o código de barras ou digite os números para consultar o produto.
+        </Text>
 
         {apiTestResult ? (
           <View
@@ -4023,7 +4023,21 @@ export default function SettingsModal({
         </View>
       </Modal>
 
-      {/* Modal Câmera Leitora de EAN (Testador de API — CameraView estritamente self-closing) */}
+      {/* Modal Câmera Leitora de Código de Barras (Android nativo / Web câmera + galeria) */}
+      {Platform.OS === 'web' ? (
+        <WebCameraCaptureModal
+          visible={showEanScannerModal}
+          onClose={() => setShowEanScannerModal(false)}
+          onConfirmImage={({ barcode }) => {
+            setShowEanScannerModal(false);
+            const cleanDigits = String(barcode || '').replace(/\D/g, '');
+            if (cleanDigits.length >= 8) {
+              setApiTestQuery(cleanDigits);
+              handleRunApiTest(cleanDigits);
+            }
+          }}
+        />
+      ) : (
       <Modal
         animationType="slide"
         transparent={false}
@@ -4075,7 +4089,7 @@ export default function SettingsModal({
                       fontWeight: 'bold',
                     }}
                   >
-                    Leitor EAN — Testador da API
+                    Leitor de Código de Barras
                   </Text>
                 </View>
 
@@ -4144,6 +4158,7 @@ export default function SettingsModal({
           </View>
         </View>
       </Modal>
+      )}
       <SyncAppModal
         visible={isSyncModalVisible}
         onClose={closeSyncModal}
