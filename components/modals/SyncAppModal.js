@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { FontAwesome6 } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 import jsQR from 'jsqr';
@@ -115,6 +116,53 @@ function getStatusBadgeMeta(syncState, colors, hasConnectedPeer) {
   };
 }
 
+const ANNOUNCED_PEERS_STORAGE_KEY = '@minha_lista_compras:sync_announced_peers';
+const announcedPeersByRoom = new Map();
+
+async function getAnnouncedPeerSet(roomId) {
+  if (!roomId) return new Set();
+  if (announcedPeersByRoom.has(roomId)) {
+    return announcedPeersByRoom.get(roomId);
+  }
+  try {
+    const raw = await AsyncStorage.getItem(ANNOUNCED_PEERS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        Object.entries(parsed).forEach(([rid, list]) => {
+          if (Array.isArray(list)) {
+            announcedPeersByRoom.set(rid, new Set(list));
+          }
+        });
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  if (!announcedPeersByRoom.has(roomId)) {
+    announcedPeersByRoom.set(roomId, new Set());
+  }
+  return announcedPeersByRoom.get(roomId);
+}
+
+async function markPeersAnnounced(roomId, peerIds = []) {
+  if (!roomId || !Array.isArray(peerIds) || peerIds.length === 0) return;
+  const set = await getAnnouncedPeerSet(roomId);
+  peerIds.forEach((id) => {
+    if (id) set.add(id);
+  });
+  announcedPeersByRoom.set(roomId, set);
+  try {
+    const obj = {};
+    announcedPeersByRoom.forEach((s, rid) => {
+      obj[rid] = Array.from(s);
+    });
+    await AsyncStorage.setItem(ANNOUNCED_PEERS_STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export default function SyncAppModal({ visible, onClose }) {
   const {
     colors,
@@ -145,6 +193,7 @@ export default function SyncAppModal({ visible, onClose }) {
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
   const [showPrivacyDetails, setShowPrivacyDetails] = useState(false);
   const [connectionSuccessModal, setConnectionSuccessModal] = useState(null);
+  const [showDevicesListModal, setShowDevicesListModal] = useState(false);
 
   const webVideoRef = useRef(null);
   const webCanvasRef = useRef(null);
@@ -224,36 +273,55 @@ export default function SyncAppModal({ visible, onClose }) {
       setFeedback(null);
       setShowUnlinkConfirm(false);
       setConnectionSuccessModal(null);
+      setShowDevicesListModal(false);
       prevPeerIdsRef.current = new Set();
     }
   }, [visible, syncState?.isLinked, syncState?.peerDisconnectedNotice]);
 
-  // Detect new guest joining Host's room while SyncAppModal is open
+  // Detect new guest joining Host's room — fire "Conectado com sucesso!" STRICTLY ONCE per peer
   useEffect(() => {
-    if (!visible || !syncState?.isLinked || syncState?.role !== 'host') {
+    if (!visible || !syncState?.isLinked || syncState?.role !== 'host' || !syncState?.roomId) {
       if (!syncState?.isLinked) {
         prevPeerIdsRef.current = new Set();
       }
       return;
     }
+    let cancelled = false;
+    const roomId = syncState.roomId;
     const selfId = syncState?.deviceId;
     const currentPeers = participants.filter(
       (p) => p?.deviceId && p.deviceId !== selfId
     );
-    const newlyJoined = currentPeers.find(
-      (p) => !prevPeerIdsRef.current.has(p.deviceId)
-    );
-    prevPeerIdsRef.current = new Set(currentPeers.map((p) => p.deviceId));
-    if (newlyJoined) {
-      setConnectionSuccessModal({
-        role: 'host',
-        peerName: newlyJoined.nickname || 'Outro aparelho',
-      });
-    }
+
+    (async () => {
+      const announcedSet = await getAnnouncedPeerSet(roomId);
+      if (cancelled) return;
+      const unannouncedPeer = currentPeers.find(
+        (p) => !announcedSet.has(p.deviceId)
+      );
+      prevPeerIdsRef.current = new Set(currentPeers.map((p) => p.deviceId));
+      if (unannouncedPeer) {
+        await markPeersAnnounced(
+          roomId,
+          currentPeers.map((p) => p.deviceId)
+        );
+        if (!cancelled) {
+          setConnectionSuccessModal({
+            role: 'host',
+            peerName: unannouncedPeer.nickname || 'Outro aparelho',
+          });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     visible,
     syncState?.isLinked,
     syncState?.role,
+    syncState?.roomId,
     syncState?.deviceId,
     participants,
   ]);
@@ -301,6 +369,10 @@ export default function SyncAppModal({ visible, onClose }) {
         const joinedState = await joinSyncRoom(parsedId, nicknameInput);
         setManualCodeInput('');
         setUnlinkedView('home');
+        const allPeerIds = (joinedState?.participants || [])
+          .filter((p) => p?.deviceId && p.deviceId !== joinedState.deviceId)
+          .map((p) => p.deviceId);
+        await markPeersAnnounced(joinedState?.roomId || parsedId, allPeerIds);
         const hostPeer = (joinedState?.participants || []).find(
           (p) => p?.deviceId && p.deviceId !== joinedState.deviceId
         );
@@ -1023,6 +1095,37 @@ export default function SyncAppModal({ visible, onClose }) {
                   </TouchableOpacity>
                 ) : (
                   <>
+                    {participants.length >= 2 ? (
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        disabled={isBusy}
+                        onPress={() => setShowDevicesListModal(true)}
+                        style={[
+                          styles.secondaryOutlineBtn,
+                          {
+                            backgroundColor: colors.card,
+                            borderColor: colors.borderColor,
+                            borderRadius: radiusButton,
+                            borderWidth: 1,
+                          },
+                        ]}
+                      >
+                        <FontAwesome6
+                          name="mobile-screen"
+                          size={14}
+                          color={colors.principal}
+                        />
+                        <Text
+                          style={[
+                            styles.secondaryOutlineText,
+                            { color: colors.textoEscuro },
+                          ]}
+                        >
+                          Exibir dispositivos conectados
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+
                     <TouchableOpacity
                       activeOpacity={0.85}
                       disabled={isBusy}
@@ -1514,6 +1617,135 @@ export default function SyncAppModal({ visible, onClose }) {
         onClose={() => setShowPrivacyDetails(false)}
       />
 
+      {/* Connected Devices Modal */}
+      <Modal
+        visible={showDevicesListModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDevicesListModal(false)}
+      >
+        <View style={styles.overlay}>
+          <View
+            style={[
+              styles.devicesListCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.borderColor,
+                borderRadius: radiusCard,
+              },
+            ]}
+          >
+            <View style={styles.headerRow}>
+              <View style={styles.titleWrap}>
+                <FontAwesome6
+                  name="users"
+                  size={17}
+                  color={colors.principal}
+                />
+                <Text style={[styles.title, { color: colors.textoEscuro }]}>
+                  Dispositivos conectados
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setShowDevicesListModal(false)}
+                style={styles.closeIconBtn}
+                accessibilityLabel="Fechar lista de dispositivos conectados"
+              >
+                <FontAwesome6
+                  name="xmark"
+                  size={17}
+                  color={colors.textoEscuro}
+                />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.devicesListBody}>
+              {participants.map((p) => {
+                const isSelf = p?.deviceId === syncState?.deviceId;
+                const resolvedHostId =
+                  syncState?.hostDeviceId || participants[0]?.deviceId;
+                const isHost = Boolean(
+                  p?.deviceId && resolvedHostId && p.deviceId === resolvedHostId
+                );
+                return (
+                  <View
+                    key={p.deviceId}
+                    style={[
+                      styles.deviceRowCard,
+                      {
+                        backgroundColor: colors.surfaceMuted,
+                        borderColor: colors.borderColor,
+                        borderRadius: radiusButton,
+                      },
+                    ]}
+                  >
+                    <View style={{ flex: 1, marginRight: 8 }}>
+                      <Text
+                        style={[
+                          styles.deviceRowName,
+                          { color: colors.textoEscuro },
+                        ]}
+                      >
+                        {p.nickname || 'Aparelho'}
+                        {isSelf ? ' (Este aparelho)' : ''}
+                      </Text>
+                    </View>
+                    <View
+                      style={[
+                        styles.deviceRoleBadge,
+                        {
+                          backgroundColor: isHost
+                            ? colors.verdeSuave
+                            : colors.card,
+                          borderColor: isHost
+                            ? colors.principal
+                            : colors.borderColor,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.deviceRoleBadgeText,
+                          {
+                            color: isHost
+                              ? colors.principal
+                              : colors.textoEscuro,
+                          },
+                        ]}
+                      >
+                        {isHost ? 'Anfitrião (Host)' : 'Convidado'}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setShowDevicesListModal(false)}
+              style={[
+                styles.successPrimaryBtn,
+                {
+                  backgroundColor: colors.principal,
+                  borderRadius: radiusButton,
+                  marginTop: 14,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.successPrimaryBtnText,
+                  { color: colors.onPrimary || '#FFFFFF' },
+                ]}
+              >
+                Fechar
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
       {/* Post-Connection Success Dialog (Guest & Host) */}
       <Modal
         visible={Boolean(connectionSuccessModal)}
@@ -1720,6 +1952,49 @@ const styles = StyleSheet.create({
   },
   successSecondaryBtnText: {
     fontSize: 14,
+    fontWeight: '700',
+  },
+  secondaryOutlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 14,
+  },
+  secondaryOutlineText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  devicesListCard: {
+    width: '100%',
+    maxWidth: 400,
+    borderWidth: 1,
+    padding: 18,
+  },
+  devicesListBody: {
+    gap: 8,
+  },
+  deviceRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+  },
+  deviceRowName: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  deviceRoleBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  deviceRoleBadgeText: {
+    fontSize: 11,
     fontWeight: '700',
   },
   statusTopRow: {

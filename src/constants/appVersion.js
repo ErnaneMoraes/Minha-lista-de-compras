@@ -1,11 +1,21 @@
-export const APP_VERSION = '1.2.1';
-export const APP_BUILD_TAG = '2026.11.29-persistent-sync-success-modal-product-db';
+export const APP_VERSION = '1.2.2';
+export const APP_BUILD_TAG = '2026.11.29-sync-devices-list-reminder-owner-fix';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.2.2, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.2.3, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.2.2',
+    date: '29/11/2026',
+    title: 'Lista de Dispositivos Conectados e Correção no Dono dos Lembretes',
+    highlights: [
+      'O aviso "Conectado com sucesso!" agora aparece apenas uma única vez no momento em que o aparelho é pareado, sem reaparecer ao abrir as Configurações depois.',
+      'Novo botão "Exibir dispositivos conectados" dentro de Sincronizar App mostrando todos os aparelhos da sala e quem é o Anfitrião (Host) ou Convidado.',
+      'Corrigida a identificação do criador nos lembretes compartilhados para exibir corretamente "Meu lembrete" ou "Lembrete de [Apelido]".',
+    ],
+  },
   {
     version: '1.2.1',
     date: '29/11/2026',

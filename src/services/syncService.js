@@ -376,8 +376,33 @@ function mergeShoppingLists(localLists = [], remoteLists = []) {
         : []),
     ]);
 
+    const ownerDeviceId =
+      remoteList.ownerDeviceId ||
+      localList.ownerDeviceId ||
+      remoteList.createdByDeviceId ||
+      localList.createdByDeviceId ||
+      null;
+    const ownerNickname =
+      remoteList.ownerNickname ||
+      remoteList.createdByNickname ||
+      localList.ownerNickname ||
+      localList.createdByNickname ||
+      '';
+
     return {
       ...primary,
+      ...(ownerDeviceId
+        ? {
+            ownerDeviceId,
+            createdByDeviceId: ownerDeviceId,
+          }
+        : {}),
+      ...(ownerNickname
+        ? {
+            ownerNickname,
+            createdByNickname: ownerNickname,
+          }
+        : {}),
       deletedItemIds: mergedDeleted,
       importedReminderIds: Array.from(importedSet),
       items: mergedItems,
@@ -398,8 +423,33 @@ function mergeReminderLists(localReminders = [], remoteReminders = []) {
       mergeArrayById(localRem.items, remoteRem.items),
       mergedDeleted
     );
+    const ownerDeviceId =
+      remoteRem.ownerDeviceId ||
+      localRem.ownerDeviceId ||
+      remoteRem.createdByDeviceId ||
+      localRem.createdByDeviceId ||
+      null;
+    const ownerNickname =
+      remoteRem.ownerNickname ||
+      remoteRem.createdByNickname ||
+      localRem.ownerNickname ||
+      localRem.createdByNickname ||
+      '';
+
     return {
       ...primary,
+      ...(ownerDeviceId
+        ? {
+            ownerDeviceId,
+            createdByDeviceId: ownerDeviceId,
+          }
+        : {}),
+      ...(ownerNickname
+        ? {
+            ownerNickname,
+            createdByNickname: ownerNickname,
+          }
+        : {}),
       deletedItemIds: mergedDeleted,
       items: mergedItems,
     };
