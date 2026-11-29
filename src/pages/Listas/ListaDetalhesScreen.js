@@ -47,6 +47,7 @@ import { getListOriginInfo } from '../../services/syncService';
 import {
   getListById,
   updateListDetails,
+  setListSaveLocalCopyOnUnlink,
   finalizeList,
   reopenList,
   addItemToList,
@@ -284,6 +285,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     syncState,
     dataVersion,
   } = useAppSettings();
+  const [showSaveCopyConfirm, setShowSaveCopyConfirm] = useState(false);
 
   const [list, setList] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -354,7 +356,6 @@ export default function ListaDetalhesScreen({ route, navigation }) {
   useEffect(() => {
     if (!list) return;
     const isCompleted = Boolean(list.completed);
-    const originInfo = getListOriginInfo(list, syncState);
     const headerSubtitle = formatListDateLabel(list);
 
     navigation.setOptions({
@@ -376,47 +377,16 @@ export default function ListaDetalhesScreen({ route, navigation }) {
       },
       headerTitle: () => (
         <View style={localStyles.headerTitleWrap}>
-          <View style={localStyles.headerTitleNameRow}>
-            <Text
-              style={[
-                localStyles.headerTitleName,
-                { color: colors.textoPrincipal },
-              ]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {list.name}
-            </Text>
-            {originInfo ? (
-              <View
-                style={[
-                  localStyles.headerOriginBadge,
-                  {
-                    backgroundColor: originInfo.isOwn
-                      ? colors.verdeSuave
-                      : colors.surfaceMuted,
-                    borderColor: originInfo.isOwn
-                      ? colors.principal
-                      : colors.borderColor,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    localStyles.headerOriginBadgeText,
-                    {
-                      color: originInfo.isOwn
-                        ? colors.principal
-                        : colors.textoEscuro,
-                    },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {originInfo.label}
-                </Text>
-              </View>
-            ) : null}
-          </View>
+          <Text
+            style={[
+              localStyles.headerTitleName,
+              { color: colors.textoPrincipal },
+            ]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {list.name}
+          </Text>
           <Text
             style={[
               localStyles.headerTitleDate,
@@ -1145,6 +1115,99 @@ export default function ListaDetalhesScreen({ route, navigation }) {
           { flex: 1, paddingHorizontal: 16, paddingTop: 12 },
         ]}
       >
+        {syncState?.isLinked && getListOriginInfo(list, syncState) ? (() => {
+          const syncOrigin = getListOriginInfo(list, syncState);
+          const willSaveCopy = Boolean(list?.saveLocalCopyOnUnlink);
+          return (
+            <View
+              style={[
+                localStyles.syncContextBar,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.borderColor,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  localStyles.headerOriginBadge,
+                  {
+                    backgroundColor: syncOrigin.isOwn
+                      ? colors.verdeSuave
+                      : colors.surfaceMuted,
+                    borderColor: syncOrigin.isOwn
+                      ? colors.principal
+                      : colors.borderColor,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    localStyles.headerOriginBadgeText,
+                    {
+                      color: syncOrigin.isOwn
+                        ? colors.principal
+                        : colors.textoEscuro,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {syncOrigin.label}
+                </Text>
+              </View>
+
+              {!syncOrigin.isOwn ? (
+                <TouchableOpacity
+                  onPress={async () => {
+                    if (willSaveCopy) {
+                      const updated = await setListSaveLocalCopyOnUnlink(
+                        list.id,
+                        false
+                      );
+                      if (updated) setList(updated);
+                    } else {
+                      setShowSaveCopyConfirm(true);
+                    }
+                  }}
+                  activeOpacity={0.75}
+                  style={[
+                    localStyles.syncCopyButton,
+                    {
+                      backgroundColor: willSaveCopy
+                        ? colors.verdeSuave
+                        : 'transparent',
+                      borderColor: willSaveCopy
+                        ? colors.principal
+                        : colors.borderColor,
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name={willSaveCopy ? 'circle-check' : 'copy'}
+                    size={12}
+                    color={willSaveCopy ? colors.principal : colors.textoEscuro}
+                  />
+                  <Text
+                    style={[
+                      localStyles.syncCopyButtonText,
+                      {
+                        color: willSaveCopy
+                          ? colors.principal
+                          : colors.textoEscuro,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {willSaveCopy
+                      ? 'Cópia será salva ao sair'
+                      : 'Salvar uma cópia desta lista'}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          );
+        })() : null}
+
         {isCompleted ? (
           <View
             style={[
@@ -2090,6 +2153,19 @@ export default function ListaDetalhesScreen({ route, navigation }) {
         onCancel={() => setShowReopenConfirm(false)}
         onConfirm={handleConfirmReopenList}
       />
+
+      <ConfirmModal
+        visible={showSaveCopyConfirm}
+        title="Salvar uma cópia desta lista"
+        message="Esta lista continuará sendo atualizada em tempo real enquanto a sincronização estiver ativa. Assim que a sincronização for encerrada, uma cópia independente será salva neste aparelho para você continuar usando."
+        confirmLabel="Confirmar"
+        onCancel={() => setShowSaveCopyConfirm(false)}
+        onConfirm={async () => {
+          setShowSaveCopyConfirm(false);
+          const updated = await setListSaveLocalCopyOnUnlink(list.id, true);
+          if (updated) setList(updated);
+        }}
+      />
     </View>
   );
 }
@@ -2129,12 +2205,37 @@ const localStyles = StyleSheet.create({
   },
   headerOriginBadge: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 3,
     borderRadius: 999,
     borderWidth: 1,
   },
   headerOriginBadgeText: {
-    fontSize: 10.5,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  syncContextBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  syncCopyButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  syncCopyButtonText: {
+    fontSize: 11.5,
     fontWeight: '700',
   },
   headerTitleDate: {

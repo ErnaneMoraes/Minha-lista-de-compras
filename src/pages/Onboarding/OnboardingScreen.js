@@ -93,12 +93,12 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
       : { flex: 1 };
 
   const frostedCardBg = darkMode
-    ? 'rgba(2, 6, 23, 0.86)'
-    : 'rgba(15, 23, 42, 0.74)';
-  const frostedCardBorder = 'rgba(148, 163, 184, 0.22)';
+    ? 'rgba(30, 41, 59, 0.42)'
+    : 'rgba(241, 245, 249, 0.78)';
+  const frostedCardBorder = 'rgba(148, 163, 184, 0.28)';
   const webBlurInnerStyle =
     Platform.OS === 'web'
-      ? { filter: 'blur(6px)', userSelect: 'none' }
+      ? { filter: 'blur(3.5px)', userSelect: 'none' }
       : null;
 
   return (
@@ -220,7 +220,7 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                 <View
                   style={[
                     styles.guidanceInnerRow,
-                    { opacity: isCurrent ? 1 : 0.05 },
+                    { opacity: isCurrent ? 1 : 0.18 },
                     !isCurrent ? webBlurInnerStyle : null,
                   ]}
                 >
@@ -324,7 +324,7 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
           >
             <View
               style={[
-                { opacity: isPhotoStepActive ? 1 : 0.05 },
+                { opacity: isPhotoStepActive ? 1 : 0.18 },
                 !isPhotoStepActive ? webBlurInnerStyle : null,
               ]}
             >

@@ -1,11 +1,21 @@
-export const APP_VERSION = '1.1.7';
-export const APP_BUILD_TAG = '2026.11.29-star-sync-bicolor-icon-badge-pos';
+export const APP_VERSION = '1.1.9';
+export const APP_BUILD_TAG = '2026.11.29-soft-onboarding-copy-remote-list';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.1.8, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.1.10, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.1.9',
+    date: '29/11/2026',
+    title: 'Boas-vindas Mais Suaves, Selo de Origem Limpo e Cópia de Lista Compartilhada',
+    highlights: [
+      'Esmaecimento mais suave e agradável nos passos seguintes da tela de boas-vindas, mantendo o passo atual bem destacado.',
+      'Selo de origem ("Minha lista" ou "Lista de [Nome]") reposicionado para abaixo da data na tela inicial e em uma barra própria abaixo do topo dentro da lista, evitando qualquer corte em títulos longos.',
+      'Nova opção "Salvar uma cópia desta lista" em listas recebidas por sincronização: a lista continua atualizando em tempo real enquanto conectada e vira uma cópia independente no seu aparelho assim que a sincronização terminar.',
+    ],
+  },
   {
     version: '1.1.7',
     date: '29/11/2026',

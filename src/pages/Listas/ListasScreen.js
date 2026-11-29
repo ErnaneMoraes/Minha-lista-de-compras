@@ -262,7 +262,7 @@ export default function ListasScreen({ navigation }) {
           ) : null}
 
           <View style={{ flex: 1, marginRight: 10 }}>
-            <View style={[localStyles.titleRow, { flexWrap: 'wrap', gap: 8 }]}>
+            <View style={localStyles.titleRow}>
               <Text
                 style={[
                   localStyles.cardTitle,
@@ -270,43 +270,14 @@ export default function ListasScreen({ navigation }) {
                     color: colors.textoEscuro,
                     fontWeight: typography?.headingWeight || 'bold',
                     letterSpacing: typography?.letterSpacing || 0,
-                    marginRight: 0,
                     flexShrink: 1,
                   },
                 ]}
                 numberOfLines={1}
+                ellipsizeMode="tail"
               >
                 {item.name}
               </Text>
-              {originInfo ? (
-                <View
-                  style={[
-                    localStyles.originBadge,
-                    {
-                      backgroundColor: originInfo.isOwn
-                        ? colors.verdeSuave
-                        : colors.surfaceMuted,
-                      borderColor: originInfo.isOwn
-                        ? colors.principal
-                        : colors.borderColor,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      localStyles.originBadgeText,
-                      {
-                        color: originInfo.isOwn
-                          ? colors.principal
-                          : colors.textoEscuro,
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {originInfo.label}
-                  </Text>
-                </View>
-              ) : null}
               {isCompleted ? (
                 <View
                   style={[
@@ -341,6 +312,38 @@ export default function ListasScreen({ navigation }) {
                 {dateLabel}
               </Text>
             </View>
+
+            {originInfo ? (
+              <View style={localStyles.originRow}>
+                <View
+                  style={[
+                    localStyles.originBadge,
+                    {
+                      backgroundColor: originInfo.isOwn
+                        ? colors.verdeSuave
+                        : colors.surfaceMuted,
+                      borderColor: originInfo.isOwn
+                        ? colors.principal
+                        : colors.borderColor,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      localStyles.originBadgeText,
+                      {
+                        color: originInfo.isOwn
+                          ? colors.principal
+                          : colors.textoEscuro,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {originInfo.label}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
 
             {stats.budget > 0 ? (
               <View style={localStyles.budgetRow}>
@@ -930,9 +933,12 @@ const localStyles = StyleSheet.create({
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
     marginTop: 4,
+  },
+  originRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 6,
   },
   originBadge: {
     paddingHorizontal: 8,

@@ -777,9 +777,86 @@ async function unsubscribeRealtimeChannel() {
   realtimeChannel = null;
 }
 
+async function finalizeListsOnSyncEnd() {
+  try {
+    const [deviceId, nickname, lists, reminders, history] = await Promise.all([
+      getOrCreateDeviceId(),
+      getDeviceNickname(),
+      loadLists(),
+      loadReminderLists(),
+      loadHistory(),
+    ]);
+    if (!deviceId || !Array.isArray(lists)) return;
+
+    const nowIso = new Date().toISOString();
+    const nextLists = [];
+    for (const list of lists) {
+      if (!list || typeof list !== 'object') continue;
+      const owner = list.ownerDeviceId || list.createdByDeviceId || null;
+      if (!owner || owner === deviceId) {
+        nextLists.push(list);
+        continue;
+      }
+      if (list.saveLocalCopyOnUnlink === true) {
+        const remoteNickname =
+          (typeof list.createdByNickname === 'string' &&
+            list.createdByNickname.trim()) ||
+          (typeof list.ownerNickname === 'string' &&
+            list.ownerNickname.trim()) ||
+          'Outro aparelho';
+        const copyBaseName = String(list.name || 'Lista').trim();
+        const copySuffix = ` (Cópia de ${remoteNickname})`;
+        const nextName = copyBaseName.endsWith(copySuffix)
+          ? copyBaseName
+          : `${copyBaseName}${copySuffix}`;
+        nextLists.push({
+          ...list,
+          id: generateUuidV4(),
+          name: nextName,
+          ownerDeviceId: deviceId,
+          createdByDeviceId: deviceId,
+          ownerNickname: nickname || '',
+          createdByNickname: nickname || '',
+          saveLocalCopyOnUnlink: false,
+          isRemoteSynced: false,
+          updatedAt: nowIso,
+        });
+      }
+      // Remote lists without saveLocalCopyOnUnlink are removed when sync ends
+    }
+
+    const nextReminders = Array.isArray(reminders)
+      ? reminders.filter((rem) => {
+          const owner = rem?.ownerDeviceId || null;
+          return !owner || owner === deviceId;
+        })
+      : [];
+
+    await writeSyncedSnapshotSilently({
+      shoppingLists: nextLists,
+      reminders: nextReminders,
+      history: Array.isArray(history) ? history : [],
+    });
+
+    if (typeof remoteAppliedCallback === 'function') {
+      try {
+        remoteAppliedCallback();
+      } catch {
+        // ignore UI callback errors
+      }
+    }
+  } catch (err) {
+    console.warn(
+      '[SyncService] Aviso ao finalizar listas no encerramento do sync:',
+      err?.message || err
+    );
+  }
+}
+
 async function resetLocalSessionState({ peerDisconnectedNotice = '' } = {}) {
   clearTimers();
   await unsubscribeRealtimeChannel();
+  await finalizeListsOnSyncEnd();
   lastAppliedRemoteUpdatedAt = null;
   lastRoomPartitions = {};
   await Promise.all([
@@ -869,8 +946,20 @@ async function applyRemoteRowIfNeeded(row) {
     hostDeviceId: resolvedHostId,
   });
 
+  // Preserve local-only saveLocalCopyOnUnlink flags on remote lists during live updates
+  const currentLocalLists = await loadLists().catch(() => []);
+  const copyFlagById = new Map();
+  currentLocalLists.forEach((l) => {
+    if (l?.id && l.saveLocalCopyOnUnlink === true) {
+      copyFlagById.set(l.id, true);
+    }
+  });
+  const listsWithPreservedCopyFlag = filteredView.shoppingLists.map((l) =>
+    copyFlagById.has(l.id) ? { ...l, saveLocalCopyOnUnlink: true } : l
+  );
+
   await writeSyncedSnapshotSilently({
-    shoppingLists: filteredView.shoppingLists,
+    shoppingLists: listsWithPreservedCopyFlag,
     reminders: filteredView.reminders,
     history: filteredView.history,
   });

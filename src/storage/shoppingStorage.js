@@ -459,6 +459,20 @@ export async function createList(nameOrPayload, maybeBudget = 0, maybeCreatedAt 
   return newList;
 }
 
+export async function setListSaveLocalCopyOnUnlink(listId, enabled) {
+  const lists = await loadLists();
+  const updated = lists.map((list) =>
+    list.id === listId
+      ? {
+          ...list,
+          saveLocalCopyOnUnlink: Boolean(enabled),
+        }
+      : list
+  );
+  await saveLists(updated, { silentSync: true });
+  return updated.find((l) => l.id === listId) || null;
+}
+
 export async function updateListDetails(listId, updates) {
   const lists = await loadLists();
   const updated = lists.map((list) => {
