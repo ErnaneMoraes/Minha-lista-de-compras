@@ -23,7 +23,6 @@ import {
   buildSyncQrValue,
   clearPeerDisconnectedNotice,
   forceSyncNow,
-  getDefaultDeviceNickname,
   joinSyncRoom,
   parseSyncRoomInput,
   setDeviceNickname,
@@ -133,8 +132,9 @@ export default function SyncAppModal({ visible, onClose }) {
   // 'home' shows nickname input + 2 crisp buttons; 'scan' shows camera/gallery/manual input
   const [unlinkedView, setUnlinkedView] = useState('home');
   const [nicknameInput, setNicknameInput] = useState(
-    () => syncState?.nickname || getDefaultDeviceNickname()
+    () => syncState?.nickname || ''
   );
+  const [nicknameError, setNicknameError] = useState('');
   const [manualCodeInput, setManualCodeInput] = useState('');
   const [isBusy, setIsBusy] = useState(false);
   const [feedback, setFeedback] = useState(null); // { type, text, detail? }
@@ -193,11 +193,13 @@ export default function SyncAppModal({ visible, onClose }) {
       setShowScanner(false);
       setUnlinkedView('home');
       setFeedback(null);
+      setNicknameError('');
       setLastFailedAction(null);
       setCopyFeedback('');
       scanLockRef.current = false;
     } else {
-      setNicknameInput(syncState?.nickname || getDefaultDeviceNickname());
+      setNicknameInput(syncState?.nickname || '');
+      setNicknameError('');
       if (!syncState?.isConfigured) {
         setFeedback({
           type: 'error',
@@ -221,9 +223,24 @@ export default function SyncAppModal({ visible, onClose }) {
     }
   }, [visible, syncState?.isLinked, syncState?.peerDisconnectedNotice]);
 
+  const validateNicknameOrShowError = useCallback(() => {
+    if (nicknameInput.trim().length < 2) {
+      setNicknameError(
+        'Informe seu nome ou apelido antes de gerar ou ler um QR Code.'
+      );
+      return false;
+    }
+    setNicknameError('');
+    return true;
+  }, [nicknameInput]);
+
   const handleSaveNicknameBlur = async () => {
-    const saved = await setDeviceNickname(nicknameInput);
-    setNicknameInput(saved);
+    const trimmed = nicknameInput.trim();
+    if (trimmed.length >= 2) {
+      const saved = await setDeviceNickname(trimmed);
+      setNicknameInput(saved);
+      setNicknameError('');
+    }
   };
 
   const handleJoinWithRawCode = useCallback(
@@ -373,6 +390,7 @@ export default function SyncAppModal({ visible, onClose }) {
 
   const handleStartSharing = async () => {
     if (isBusy) return;
+    if (!validateNicknameOrShowError()) return;
     setIsBusy(true);
     setFeedback(null);
     setLastFailedAction(null);
@@ -397,6 +415,7 @@ export default function SyncAppModal({ visible, onClose }) {
   };
 
   const handleGoToScanView = async () => {
+    if (!validateNicknameOrShowError()) return;
     clearPeerDisconnectedNotice();
     setFeedback(null);
     setLastFailedAction(null);
@@ -1014,13 +1033,18 @@ export default function SyncAppModal({ visible, onClose }) {
                       { color: colors.textoEscuro },
                     ]}
                   >
-                    Seu Nome ou Apelido
+                    Seu Nome ou Apelido (obrigatório)
                   </Text>
                   <TextInput
                     value={nicknameInput}
-                    onChangeText={setNicknameInput}
+                    onChangeText={(txt) => {
+                      setNicknameInput(txt);
+                      if (txt.trim().length >= 2 && nicknameError) {
+                        setNicknameError('');
+                      }
+                    }}
                     onBlur={handleSaveNicknameBlur}
-                    placeholder="Ex.: Ernane, Celular, Notebook..."
+                    placeholder="Digite seu nome ou apelido..."
                     placeholderTextColor={colors.textMuted}
                     maxLength={40}
                     autoCapitalize="words"
@@ -1028,13 +1052,25 @@ export default function SyncAppModal({ visible, onClose }) {
                       styles.nicknameInput,
                       {
                         backgroundColor: colors.inputBackground,
-                        borderColor: colors.borderColor,
+                        borderColor: nicknameError
+                          ? colors.logoutRed
+                          : colors.borderColor,
                         borderRadius: radiusInput,
-                        borderWidth,
+                        borderWidth: nicknameError ? 1.5 : borderWidth,
                         color: colors.textoEscuro,
                       },
                     ]}
                   />
+                  {nicknameError ? (
+                    <Text
+                      style={[
+                        styles.nicknameErrorText,
+                        { color: colors.logoutRed },
+                      ]}
+                    >
+                      {nicknameError}
+                    </Text>
+                  ) : null}
                   <Text
                     style={[styles.privacyNote, { color: colors.textMuted }]}
                   >
@@ -1071,7 +1107,8 @@ export default function SyncAppModal({ visible, onClose }) {
                     {
                       backgroundColor: colors.principal,
                       borderRadius: radiusButton,
-                      opacity: isBusy ? 0.7 : 1,
+                      opacity:
+                        isBusy || nicknameInput.trim().length < 2 ? 0.6 : 1,
                     },
                   ]}
                 >
@@ -1110,6 +1147,8 @@ export default function SyncAppModal({ visible, onClose }) {
                       borderColor: colors.principal,
                       borderRadius: radiusButton,
                       borderWidth: 1.5,
+                      opacity:
+                        isBusy || nicknameInput.trim().length < 2 ? 0.6 : 1,
                     },
                   ]}
                 >
@@ -1521,6 +1560,12 @@ const styles = StyleSheet.create({
     height: 44,
     paddingHorizontal: 12,
     fontSize: 14,
+  },
+  nicknameErrorText: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 6,
+    lineHeight: 16,
   },
   privacyNote: {
     fontSize: 11.5,

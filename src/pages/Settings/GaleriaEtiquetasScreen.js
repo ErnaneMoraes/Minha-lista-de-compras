@@ -75,7 +75,6 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
   const [selectedKeys, setSelectedKeys] = useState([]);
 
   const [previewEntry, setPreviewEntry] = useState(null);
-  const [singleDeleteTarget, setSingleDeleteTarget] = useState(null);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
 
   const fetchGallery = useCallback(async () => {
@@ -246,16 +245,15 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
     }
   };
 
-  const handleConfirmSingleDelete = async () => {
-    if (!singleDeleteTarget) return;
+  const handleDeleteFromPreview = async (entry) => {
+    if (!entry) return;
     await removeTagPhotosFromItems([
       {
-        photoFilename: singleDeleteTarget.photoFilename,
-        tagPhotoPath: singleDeleteTarget.tagPhotoPath,
-        tagPhotoUrl: singleDeleteTarget.tagPhotoUrl,
+        photoFilename: entry.photoFilename,
+        tagPhotoPath: entry.tagPhotoPath,
+        tagPhotoUrl: entry.tagPhotoUrl,
       },
     ]);
-    setSingleDeleteTarget(null);
     setPreviewEntry(null);
     notifyDataRestored();
     await fetchGallery();
@@ -1031,22 +1029,12 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
         listName={previewEntry?.listName}
         price={previewEntry?.price}
         capturedAt={previewEntry?.capturedAt}
+        confirmTitle="Excluir Foto da Etiqueta"
+        confirmMessage="Remover esta foto da sua galeria?"
         onClose={() => setPreviewEntry(null)}
         onDelete={
-          previewEntry ? () => setSingleDeleteTarget(previewEntry) : null
+          previewEntry ? () => handleDeleteFromPreview(previewEntry) : null
         }
-      />
-
-      {/* Confirm Single Delete */}
-      <ConfirmModal
-        visible={Boolean(singleDeleteTarget)}
-        title="Excluir Foto da Etiqueta"
-        message={`Deseja excluir permanentemente a foto da etiqueta de "${
-          singleDeleteTarget?.productName || ''
-        }"? O produto continuará salvo na sua lista de compras.`}
-        confirmLabel="Excluir"
-        onCancel={() => setSingleDeleteTarget(null)}
-        onConfirm={handleConfirmSingleDelete}
       />
 
       {/* Confirm Batch Delete */}

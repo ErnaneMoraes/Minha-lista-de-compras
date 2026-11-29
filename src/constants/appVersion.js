@@ -1,11 +1,21 @@
-export const APP_VERSION = '1.1.3';
-export const APP_BUILD_TAG = '2026.11.29-guided-onboarding-privacy-gallery-fix';
+export const APP_VERSION = '1.1.4';
+export const APP_BUILD_TAG = '2026.11.29-onboarding-mask-sync-name-gallery-zindex';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.1.4, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.1.5, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.1.4',
+    date: '29/11/2026',
+    title: 'Onboarding 100dvh, Apelido Obrigatório no Sync e Confirmação na Galeria',
+    highlights: [
+      'Aplicado sombreamento intenso (rgba(8, 12, 20, 0.88)) e bloqueio de leitura nos passos inativos do Onboarding, além de rodapé fixo em 100dvh na Web móvel para manter "Próximo" e "Começar a Usar" sempre visíveis.',
+      'Tornado obrigatório o preenchimento de "Seu Nome ou Apelido" (mínimo de 2 caracteres, sem preenchimento automático silencioso) antes de gerar ou ler QR Code em Sincronizar App.',
+      'Corrigida a sobreposição da confirmação de exclusão na Galeria de Etiquetas: o diálogo agora abre dentro do próprio visualizador em tela cheia (zIndex: 9999 / elevation: 99), funcionando acima da imagem no Android e na Web.',
+    ],
+  },
   {
     version: '1.1.3',
     date: '29/11/2026',

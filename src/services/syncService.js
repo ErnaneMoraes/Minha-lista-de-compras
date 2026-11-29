@@ -334,7 +334,7 @@ let syncState = {
   isLinked: false,
   roomId: null,
   deviceId: null,
-  nickname: getDefaultDeviceNickname(),
+  nickname: '',
   participants: [],
   joinedAt: null,
   status: 'unlinked', // 'unlinked' | 'synced' | 'syncing' | 'reconnecting' | 'offline' | 'error'
@@ -430,9 +430,8 @@ export async function getDeviceNickname() {
   } catch {
     // ignore read error
   }
-  const fallback = getDefaultDeviceNickname();
-  syncState.nickname = fallback;
-  return fallback;
+  syncState.nickname = '';
+  return '';
 }
 
 export async function setDeviceNickname(rawNickname) {
@@ -446,9 +445,8 @@ export async function setDeviceNickname(rawNickname) {
   } catch {
     // ignore storage write error
   }
-  const effective = clean || getDefaultDeviceNickname();
-  updateSyncState({ nickname: effective });
-  return effective;
+  updateSyncState({ nickname: clean });
+  return clean;
 }
 
 async function readCurrentLocalSnapshot() {
@@ -1063,6 +1061,14 @@ export async function startSharingRoom(rawNickname) {
       ? await setDeviceNickname(rawNickname)
       : await getDeviceNickname();
 
+  if (!effectiveNickname || effectiveNickname.trim().length < 2) {
+    throw createSyncError(
+      'Informe seu nome ou apelido antes de gerar ou ler um QR Code.',
+      'Apelido do dispositivo deve conter ao menos 2 caracteres.',
+      'NICKNAME_REQUIRED'
+    );
+  }
+
   if (!supabase) {
     const configErrMsg = getSupabaseConfigError();
     const detail =
@@ -1146,6 +1152,14 @@ export async function joinSyncRoom(rawInput, rawNickname) {
     rawNickname !== undefined
       ? await setDeviceNickname(rawNickname)
       : await getDeviceNickname();
+
+  if (!effectiveNickname || effectiveNickname.trim().length < 2) {
+    throw createSyncError(
+      'Informe seu nome ou apelido antes de gerar ou ler um QR Code.',
+      'Apelido do dispositivo deve conter ao menos 2 caracteres.',
+      'NICKNAME_REQUIRED'
+    );
+  }
 
   const roomId = parseSyncRoomInput(rawInput);
   if (!roomId) {

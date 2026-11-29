@@ -83,18 +83,23 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
   const isFinalStep = activeStep === TOTAL_STEPS - 1;
   const photoStepIndex = GUIDANCE_STEPS.length;
   const isPhotoStepActive = activeStep === photoStepIndex;
-  const isPhotoStepRead = activeStep > photoStepIndex;
-  const isPhotoStepUpcoming = activeStep < photoStepIndex;
   const isCloudSaveActive = Boolean(
     saveTagPhotos && tagCloudConsent !== 'declined'
   );
 
-  const scrimColor = darkMode
-    ? 'rgba(0, 0, 0, 0.34)'
-    : 'rgba(15, 23, 42, 0.12)';
+  const rootViewportStyle =
+    Platform.OS === 'web'
+      ? { height: '100dvh', maxHeight: '100dvh', overflow: 'hidden' }
+      : { flex: 1 };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
+    <View
+      style={[
+        styles.container,
+        rootViewportStyle,
+        { backgroundColor: colors.background },
+      ]}
+    >
       {/* Compact Header with Progress Indicator and "Pular apresentação" */}
       <View
         style={[
@@ -170,28 +175,23 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
         showsVerticalScrollIndicator={false}
       >
         <Text style={[styles.sectionHeading, { color: colors.textMuted }]}>
-          Toque em "Próximo" ou selecione qualquer etapa para ler com foco:
+          Leia cada etapa em destaque e toque em "Próximo" para avançar:
         </Text>
 
         {GUIDANCE_STEPS.map((item, idx) => {
           const isCurrent = idx === activeStep;
           const isRead = idx < activeStep;
-          const isUpcoming = idx > activeStep;
 
           return (
-            <TouchableOpacity
+            <View
               key={item.key}
-              activeOpacity={0.92}
+              pointerEvents={isCurrent ? 'auto' : 'none'}
               onLayout={(e) => {
                 stepOffsetsRef.current[idx] = e.nativeEvent.layout.y;
               }}
-              onPress={() => goToStep(idx)}
               style={[
                 styles.stepCardWrapper,
-                {
-                  opacity: isCurrent ? 1 : isRead ? 0.38 : 0.32,
-                  borderRadius: radiusCard,
-                },
+                { borderRadius: radiusCard },
                 isCurrent ? cardShadow : null,
               ]}
             >
@@ -210,103 +210,107 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
               >
                 <View
                   style={[
-                    styles.stepNumBadge,
-                    {
-                      backgroundColor: isCurrent
-                        ? colors.principal
-                        : isRead
-                          ? colors.verdeSuave
-                          : colors.surfaceMuted,
-                    },
+                    styles.guidanceInnerRow,
+                    { opacity: isCurrent ? 1 : 0.12 },
                   ]}
                 >
-                  {isRead ? (
-                    <FontAwesome6
-                      name="check"
-                      size={12}
-                      color={colors.principal}
-                    />
-                  ) : (
-                    <Text
-                      style={[
-                        styles.stepNumText,
-                        {
-                          color: isCurrent
-                            ? colors.textoPrincipal
-                            : colors.textMuted,
-                        },
-                      ]}
-                    >
-                      {idx + 1}
-                    </Text>
-                  )}
-                </View>
-
-                <View
-                  style={[
-                    styles.guidanceIconBox,
-                    { backgroundColor: colors.verdeSuave },
-                  ]}
-                >
-                  <FontAwesome6
-                    name={item.icon}
-                    size={16}
-                    color={colors.badgeText || colors.principal}
-                  />
-                </View>
-
-                <View style={{ flex: 1 }}>
-                  <Text
+                  <View
                     style={[
-                      styles.guidanceTitle,
-                      { color: colors.textoEscuro },
+                      styles.stepNumBadge,
+                      {
+                        backgroundColor: isCurrent
+                          ? colors.principal
+                          : isRead
+                            ? colors.verdeSuave
+                            : colors.surfaceMuted,
+                      },
                     ]}
                   >
-                    {item.title}
-                  </Text>
-                  <Text
-                    style={[styles.guidanceDesc, { color: colors.textMuted }]}
+                    {isRead ? (
+                      <FontAwesome6
+                        name="check"
+                        size={12}
+                        color={colors.principal}
+                      />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.stepNumText,
+                          {
+                            color: isCurrent
+                              ? colors.textoPrincipal
+                              : colors.textMuted,
+                          },
+                        ]}
+                      >
+                        {idx + 1}
+                      </Text>
+                    )}
+                  </View>
+
+                  <View
+                    style={[
+                      styles.guidanceIconBox,
+                      { backgroundColor: colors.verdeSuave },
+                    ]}
                   >
-                    {item.desc}
-                  </Text>
+                    <FontAwesome6
+                      name={item.icon}
+                      size={16}
+                      color={colors.badgeText || colors.principal}
+                    />
+                  </View>
+
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        styles.guidanceTitle,
+                        { color: colors.textoEscuro },
+                      ]}
+                    >
+                      {item.title}
+                    </Text>
+                    <Text
+                      style={[styles.guidanceDesc, { color: colors.textMuted }]}
+                    >
+                      {item.desc}
+                    </Text>
+                  </View>
                 </View>
               </View>
 
-              {isUpcoming ? (
+              {!isCurrent ? (
                 <View
                   pointerEvents="none"
                   style={[
                     StyleSheet.absoluteFill,
                     {
-                      backgroundColor: scrimColor,
+                      backgroundColor: 'rgba(8, 12, 20, 0.88)',
                       borderRadius: radiusCard,
                     },
                   ]}
                 />
               ) : null}
-            </TouchableOpacity>
+            </View>
           );
         })}
 
         {/* Final Step (Step 5 of 5): Camera & Tag Photo Preferences */}
         <View
+          pointerEvents={isPhotoStepActive ? 'auto' : 'none'}
           onLayout={(e) => {
             stepOffsetsRef.current[photoStepIndex] = e.nativeEvent.layout.y;
           }}
           style={[
             styles.stepCardWrapper,
             {
-              opacity: isPhotoStepActive ? 1 : isPhotoStepRead ? 0.38 : 0.32,
               borderRadius: radiusCard,
               marginBottom: 14,
             },
             isPhotoStepActive ? cardShadow : null,
           ]}
         >
-          <TouchableOpacity
-            activeOpacity={0.95}
-            disabled={isPhotoStepActive}
-            onPress={() => goToStep(photoStepIndex)}
+          <View
             style={[
               styles.photoPrefCard,
               {
@@ -319,7 +323,8 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
               },
             ]}
           >
-            <View style={styles.photoPrefHeader}>
+            <View style={{ opacity: isPhotoStepActive ? 1 : 0.12 }}>
+              <View style={styles.photoPrefHeader}>
               <View
                 style={[
                   styles.stepNumBadge,
@@ -654,15 +659,16 @@ export default function OnboardingScreen({ onComplete, isReplay = false }) {
                 </View>
               ) : null}
             </View>
-          </TouchableOpacity>
+            </View>
+          </View>
 
-          {isPhotoStepUpcoming ? (
+          {!isPhotoStepActive ? (
             <View
               pointerEvents="none"
               style={[
                 StyleSheet.absoluteFill,
                 {
-                  backgroundColor: scrimColor,
+                  backgroundColor: 'rgba(8, 12, 20, 0.88)',
                   borderRadius: radiusCard,
                 },
               ]}
@@ -865,9 +871,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   guidanceCard: {
+    padding: 13,
+  },
+  guidanceInnerRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    padding: 13,
   },
   stepNumBadge: {
     width: 24,

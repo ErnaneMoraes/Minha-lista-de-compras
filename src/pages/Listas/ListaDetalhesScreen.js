@@ -284,7 +284,6 @@ export default function ListaDetalhesScreen({ route, navigation }) {
   const [searchText, setSearchText] = useState('');
   const [banner, setBanner] = useState(null);
   const [previewPhotoItem, setPreviewPhotoItem] = useState(null);
-  const [photoToDeleteFromPreview, setPhotoToDeleteFromPreview] = useState(null);
   const [showTagConsentModal, setShowTagConsentModal] = useState(false);
   const pendingDraftPhotoRef = useRef(null);
   const initialScanSnapshotRef = useRef(null);
@@ -932,19 +931,15 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     notifyDataRestored();
   };
 
-  const handleConfirmDeletePhotoFromPreview = async () => {
-    if (!photoToDeleteFromPreview || list?.completed) {
-      setPhotoToDeleteFromPreview(null);
-      return;
-    }
+  const handleDeletePhotoFromPreview = async (item) => {
+    if (!item || list?.completed) return;
     await removeTagPhotosFromItems([
       {
-        photoFilename: photoToDeleteFromPreview.photoFilename || null,
-        tagPhotoPath: photoToDeleteFromPreview.tagPhotoPath || null,
-        tagPhotoUrl: photoToDeleteFromPreview.tagPhotoUrl || null,
+        photoFilename: item.photoFilename || null,
+        tagPhotoPath: item.tagPhotoPath || null,
+        tagPhotoUrl: item.tagPhotoUrl || null,
       },
     ]);
-    setPhotoToDeleteFromPreview(null);
     setPreviewPhotoItem(null);
     notifyDataRestored();
     await loadList();
@@ -1443,9 +1438,11 @@ export default function ListaDetalhesScreen({ route, navigation }) {
           ) || 0
         }
         capturedAt={previewPhotoItem?.photoCapturedAt || list.createdAt}
+        confirmTitle="Remover Foto da Etiqueta"
+        confirmMessage="Remover esta foto da sua galeria?"
         onDelete={
           !list.completed && previewPhotoItem
-            ? () => setPhotoToDeleteFromPreview(previewPhotoItem)
+            ? () => handleDeletePhotoFromPreview(previewPhotoItem)
             : null
         }
         onClose={() => setPreviewPhotoItem(null)}
@@ -1459,15 +1456,6 @@ export default function ListaDetalhesScreen({ route, navigation }) {
           setShowTagConsentModal(false);
           pendingReminderForCameraRef.current = null;
         }}
-      />
-
-      <ConfirmModal
-        visible={Boolean(photoToDeleteFromPreview)}
-        title="Remover Foto da Etiqueta"
-        message="Deseja remover a foto desta etiqueta da sua lista e da Galeria de Etiquetas?"
-        confirmLabel="Remover"
-        onCancel={() => setPhotoToDeleteFromPreview(null)}
-        onConfirm={handleConfirmDeletePhotoFromPreview}
       />
 
       <ListFormModal

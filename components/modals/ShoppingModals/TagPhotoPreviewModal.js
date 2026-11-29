@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   View,
   Text,
@@ -23,20 +24,49 @@ export default function TagPhotoPreviewModal({
   listName = '',
   price = 0,
   capturedAt = null,
+  confirmTitle = 'Excluir Foto da Etiqueta',
+  confirmMessage = 'Remover esta foto da sua galeria?',
   onClose,
   onDelete = null,
 }) {
-  const { colors, radiusCard, radiusButton, borderWidth } = useAppSettings();
+  const { colors, cardShadow, radiusCard, radiusButton, borderWidth } =
+    useAppSettings();
   const insets = useSafeAreaInsets();
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setShowDeleteConfirm(false);
+      setIsDeleting(false);
+    }
+  }, [visible]);
 
   if (!visible) return null;
+
+  const handleConfirmDelete = async () => {
+    if (!onDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await onDelete();
+      setShowDeleteConfirm(false);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   return (
     <Modal
       animationType="fade"
       transparent={true}
       visible={visible}
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        if (showDeleteConfirm && !isDeleting) {
+          setShowDeleteConfirm(false);
+        } else {
+          onClose?.();
+        }
+      }}
     >
       <View
         style={[
@@ -172,7 +202,7 @@ export default function TagPhotoPreviewModal({
             {onDelete ? (
               <TouchableOpacity
                 activeOpacity={0.8}
-                onPress={onDelete}
+                onPress={() => setShowDeleteConfirm(true)}
                 style={[
                   styles.deleteBtn,
                   {
@@ -214,6 +244,93 @@ export default function TagPhotoPreviewModal({
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* In-modal delete confirmation overlay (renders above preview on Android & Web) */}
+        {showDeleteConfirm ? (
+          <View style={styles.confirmBackdrop}>
+            <View
+              style={[
+                styles.confirmCard,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.borderColor,
+                  borderRadius: Math.min(20, radiusCard + 2),
+                  borderWidth,
+                },
+                cardShadow,
+              ]}
+            >
+              <View
+                style={[
+                  styles.confirmIconWrap,
+                  { backgroundColor: colors.dangerSoft },
+                ]}
+              >
+                <FontAwesome6
+                  name="trash-can"
+                  size={20}
+                  color={colors.logoutRed}
+                />
+              </View>
+              <Text
+                style={[styles.confirmTitle, { color: colors.textoEscuro }]}
+              >
+                {confirmTitle}
+              </Text>
+              <Text
+                style={[styles.confirmMessage, { color: colors.textMuted }]}
+              >
+                {confirmMessage}
+              </Text>
+
+              <View style={styles.confirmActionsRow}>
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={isDeleting}
+                  onPress={() => setShowDeleteConfirm(false)}
+                  style={[
+                    styles.confirmCancelBtn,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      borderColor: colors.borderColor,
+                      borderRadius: radiusButton,
+                      borderWidth,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.confirmCancelText,
+                      { color: colors.textoEscuro },
+                    ]}
+                  >
+                    Cancelar
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  disabled={isDeleting}
+                  onPress={handleConfirmDelete}
+                  style={[
+                    styles.confirmDeleteBtn,
+                    {
+                      backgroundColor: colors.logoutRed,
+                      borderRadius: radiusButton,
+                      opacity: isDeleting ? 0.7 : 1,
+                    },
+                  ]}
+                >
+                  {isDeleting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.confirmDeleteText}>Excluir Foto</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        ) : null}
       </View>
     </Modal>
   );
@@ -324,6 +441,71 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   okBtnText: {
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  confirmBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 9999,
+    elevation: 99,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 22,
+  },
+  confirmCard: {
+    width: '100%',
+    maxWidth: 360,
+    padding: 20,
+    alignItems: 'center',
+  },
+  confirmIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  confirmTitle: {
+    fontSize: 17,
+    fontWeight: 'bold',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  confirmMessage: {
+    fontSize: 13.5,
+    lineHeight: 19,
+    textAlign: 'center',
+    marginBottom: 18,
+  },
+  confirmActionsRow: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  confirmCancelBtn: {
+    flex: 1,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  confirmCancelText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  confirmDeleteBtn: {
+    flex: 1,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  confirmDeleteText: {
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: 'bold',
   },
