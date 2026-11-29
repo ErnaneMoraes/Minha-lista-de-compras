@@ -444,7 +444,10 @@ export async function createList(nameOrPayload, maybeBudget = 0, maybeCreatedAt 
     dataEditada: false,
     importedReminderIds: [],
     ...(storedDeviceId && storedDeviceId.trim()
-      ? { createdByDeviceId: storedDeviceId.trim() }
+      ? {
+          ownerDeviceId: storedDeviceId.trim(),
+          createdByDeviceId: storedDeviceId.trim(),
+        }
       : {}),
     ...(storedNickname && storedNickname.trim()
       ? { createdByNickname: storedNickname.trim() }

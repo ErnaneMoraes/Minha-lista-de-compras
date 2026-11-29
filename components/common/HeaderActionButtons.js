@@ -17,7 +17,6 @@ export function HeaderIconButton({
   onPress,
   color,
   accessibilityLabel,
-  badgeDotColor = null,
   style = null,
 }) {
   const { colors } = useAppSettings();
@@ -32,17 +31,6 @@ export function HeaderIconButton({
       accessibilityLabel={accessibilityLabel}
     >
       <FontAwesome6 name={iconName} size={HEADER_ICON_SIZE} color={iconColor} />
-      {badgeDotColor ? (
-        <View
-          style={[
-            styles.activeDot,
-            {
-              backgroundColor: badgeDotColor,
-              borderColor: colors.headerBackground || colors.fundoBarra || '#0F172A',
-            },
-          ]}
-        />
-      ) : null}
     </TouchableOpacity>
   );
 }
@@ -51,33 +39,51 @@ export function HeaderSyncButton() {
   const { colors, darkMode, syncState, openSyncModal } = useAppSettings();
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
 
-  const peers = useMemo(() => {
-    if (!Array.isArray(syncState?.participants)) return [];
-    return syncState.participants.filter(
-      (p) => p?.deviceId && p.deviceId !== syncState?.deviceId
-    );
-  }, [syncState?.participants, syncState?.deviceId]);
+  const participants = useMemo(
+    () =>
+      Array.isArray(syncState?.participants) ? syncState.participants : [],
+    [syncState?.participants]
+  );
 
-  if (!syncState?.isLinked) {
+  const peers = useMemo(
+    () =>
+      participants.filter(
+        (p) => p?.deviceId && p.deviceId !== syncState?.deviceId
+      ),
+    [participants, syncState?.deviceId]
+  );
+
+  const hasActiveRoom = Boolean(syncState?.isLinked && syncState?.roomId);
+  if (!hasActiveRoom) {
     return null;
   }
 
-  const peerLabel =
-    peers.length > 0
-      ? peers.map((p) => p.nickname || 'Outro aparelho').join(', ')
-      : 'Aguardando outro aparelho conectar...';
+  const hasConnectedPeer = participants.length >= 2 || peers.length > 0;
+  const isWaitingForPeer = !hasConnectedPeer;
+  const iconColor = isWaitingForPeer ? '#F59E0B' : '#22C55E';
 
-  const activeGreen = darkMode ? '#4ADE80' : '#16A34A';
-  const badgeGreen = '#22C55E';
+  const cardBg = colors.card || colors.surface || (darkMode ? '#1D2026' : '#FFFFFF');
+  const textPrimary = colors.textoEscuro || (darkMode ? '#E2E2E9' : '#202124');
+  const textMuted = colors.textMuted || (darkMode ? '#9AA0A6' : '#5F6368');
+  const borderColor = colors.borderColor || (darkMode ? '#323741' : '#DADCE0');
+  const primaryBg = colors.principal || colors.primary || '#1A73E8';
+  const onPrimaryText = colors.onPrimary || '#FFFFFF';
+
+  const peerLabel = peers
+    .map((p) => p.nickname || 'Outro aparelho')
+    .join(', ');
 
   return (
     <>
       <HeaderIconButton
         iconName="arrows-rotate"
-        color={activeGreen}
-        badgeDotColor={badgeGreen}
+        color={iconColor}
         onPress={() => setIsPopoverOpen(true)}
-        accessibilityLabel="Status da sincronização entre aparelhos"
+        accessibilityLabel={
+          isWaitingForPeer
+            ? 'Sincronização aguardando aparelho'
+            : 'Sincronização ativa entre aparelhos'
+        }
       />
 
       <Modal
@@ -94,8 +100,8 @@ export function HeaderSyncButton() {
             style={[
               styles.card,
               {
-                backgroundColor: colors.fundoCard || colors.surface,
-                borderColor: colors.borda || '#334155',
+                backgroundColor: cardBg,
+                borderColor,
               },
             ]}
             onPress={(e) => e.stopPropagation()}
@@ -104,44 +110,69 @@ export function HeaderSyncButton() {
               <View
                 style={[
                   styles.statusBadge,
-                  {
-                    backgroundColor: darkMode
-                      ? 'rgba(34, 197, 94, 0.16)'
-                      : '#DCFCE7',
-                    borderColor: darkMode ? '#22C55E' : '#86EFAC',
-                  },
+                  isWaitingForPeer
+                    ? {
+                        backgroundColor: darkMode
+                          ? 'rgba(245, 158, 11, 0.16)'
+                          : '#FEF3C7',
+                        borderColor: '#F59E0B',
+                      }
+                    : {
+                        backgroundColor: darkMode
+                          ? 'rgba(34, 197, 94, 0.16)'
+                          : '#DCFCE7',
+                        borderColor: '#22C55E',
+                      },
                 ]}
               >
-                <View style={[styles.inlineDot, { backgroundColor: badgeGreen }]} />
+                <View
+                  style={[
+                    styles.inlineDot,
+                    {
+                      backgroundColor: isWaitingForPeer
+                        ? '#F59E0B'
+                        : '#22C55E',
+                    },
+                  ]}
+                />
                 <Text
                   style={[
                     styles.statusBadgeText,
-                    { color: darkMode ? '#86EFAC' : '#166534' },
+                    {
+                      color: isWaitingForPeer
+                        ? darkMode
+                          ? '#FDE68A'
+                          : '#92400E'
+                        : darkMode
+                          ? '#86EFAC'
+                          : '#166534',
+                    },
                   ]}
                 >
-                  Sincronização ativa
+                  {isWaitingForPeer
+                    ? 'Aguardando aparelho...'
+                    : 'Sincronização ativa'}
                 </Text>
               </View>
             </View>
 
-            <Text
-              style={[
-                styles.connectedLabel,
-                { color: colors.textoSecundario || '#64748B' },
-              ]}
-            >
-              Conectado com:
-            </Text>
-            <Text
-              style={[
-                styles.peerName,
-                { color: colors.textoPrincipal || '#0F172A' },
-              ]}
-            >
-              {peerLabel}
-            </Text>
+            {isWaitingForPeer ? (
+              <Text style={[styles.waitingHint, { color: textPrimary }]}>
+                Abra Sincronizar App para exibir o QR Code e conectar outro
+                aparelho.
+              </Text>
+            ) : (
+              <>
+                <Text style={[styles.connectedLabel, { color: textMuted }]}>
+                  Conectado com:
+                </Text>
+                <Text style={[styles.peerName, { color: textPrimary }]}>
+                  {peerLabel}
+                </Text>
+              </>
+            )}
 
-            {syncState?.versionWarning ? (
+            {hasConnectedPeer && syncState?.versionWarning ? (
               <View
                 style={[
                   styles.warningBox,
@@ -175,16 +206,13 @@ export function HeaderSyncButton() {
                 style={[
                   styles.secondaryBtn,
                   {
-                    borderColor: colors.borda || '#CBD5E1',
-                    backgroundColor: colors.fundoSecundario || 'transparent',
+                    borderColor,
+                    backgroundColor: 'transparent',
                   },
                 ]}
               >
                 <Text
-                  style={[
-                    styles.secondaryBtnText,
-                    { color: colors.textoPrincipal || '#0F172A' },
-                  ]}
+                  style={[styles.secondaryBtnText, { color: textPrimary }]}
                 >
                   Fechar
                 </Text>
@@ -195,22 +223,14 @@ export function HeaderSyncButton() {
                   setIsPopoverOpen(false);
                   openSyncModal();
                 }}
-                style={[
-                  styles.primaryBtn,
-                  { backgroundColor: colors.primary || '#16A34A' },
-                ]}
+                style={[styles.primaryBtn, { backgroundColor: primaryBg }]}
               >
                 <FontAwesome6
                   name="arrows-rotate"
                   size={13}
-                  color={colors.onPrimary || '#FFFFFF'}
+                  color={onPrimaryText}
                 />
-                <Text
-                  style={[
-                    styles.primaryBtnText,
-                    { color: colors.onPrimary || '#FFFFFF' },
-                  ]}
-                >
+                <Text style={[styles.primaryBtnText, { color: onPrimaryText }]}>
                   Sincronizar App
                 </Text>
               </TouchableOpacity>
@@ -229,16 +249,6 @@ const styles = StyleSheet.create({
     borderRadius: 19,
     justifyContent: 'center',
     alignItems: 'center',
-    position: 'relative',
-  },
-  activeDot: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    borderWidth: 1.5,
   },
   backdrop: {
     flex: 1,
@@ -276,6 +286,12 @@ const styles = StyleSheet.create({
   statusBadgeText: {
     fontSize: 12,
     fontWeight: '700',
+  },
+  waitingHint: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '600',
+    marginBottom: 16,
   },
   connectedLabel: {
     fontSize: 12,

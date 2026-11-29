@@ -20,6 +20,8 @@ export const SYNC_NICKNAME_KEY = '@minha_lista_compras:sync_nickname';
 export const SYNC_JOINED_AT_KEY = '@minha_lista_compras:sync_joined_at';
 export const SYNC_LAST_SYNCED_AT_KEY = '@minha_lista_compras:sync_last_synced_at';
 export const SYNC_PENDING_PUSH_KEY = '@minha_lista_compras:sync_pending_push';
+export const SYNC_ROLE_KEY = '@minha_lista_compras:sync_role';
+export const SYNC_HOST_DEVICE_ID_KEY = '@minha_lista_compras:sync_host_device_id';
 
 export const SYNC_QR_PREFIX = 'mlc-sync://';
 const SYNC_TABLE = 'sync_rooms';
@@ -390,6 +392,8 @@ export function mergeSnapshotsOnJoin(localSnap = {}, remoteSnap = {}) {
 let syncState = {
   initialized: false,
   isLinked: false,
+  role: null, // 'host' | 'guest' | null
+  hostDeviceId: null,
   roomId: null,
   deviceId: null,
   nickname: '',
@@ -417,6 +421,7 @@ let appStateSubscription = null;
 let webOnlineHandler = null;
 let isSyncOperationInFlight = false;
 let lastAppliedRemoteUpdatedAt = null;
+let lastRoomPartitions = {};
 
 function notifyStatusListeners() {
   const snapshot = { ...syncState };
@@ -521,6 +526,165 @@ export async function setDeviceNickname(rawNickname) {
   return clean;
 }
 
+function tagSnapshotWithOwner(snapshot, ownerDeviceId, ownerNickname = '') {
+  const lists = Array.isArray(snapshot?.shoppingLists)
+    ? snapshot.shoppingLists
+    : [];
+  const reminders = Array.isArray(snapshot?.reminders)
+    ? snapshot.reminders
+    : [];
+  const history = Array.isArray(snapshot?.history) ? snapshot.history : [];
+
+  if (!ownerDeviceId) {
+    return {
+      shoppingLists: lists,
+      reminders,
+      history,
+      updatedAt: snapshot?.updatedAt || new Date().toISOString(),
+    };
+  }
+
+  return {
+    shoppingLists: lists.map((list) => {
+      const resolvedOwner =
+        list?.ownerDeviceId || list?.createdByDeviceId || ownerDeviceId;
+      return {
+        ...list,
+        ownerDeviceId: resolvedOwner,
+        createdByDeviceId: list?.createdByDeviceId || resolvedOwner,
+        createdByNickname: list?.createdByNickname || ownerNickname || '',
+      };
+    }),
+    reminders: reminders.map((rem) => {
+      const resolvedOwner = rem?.ownerDeviceId || ownerDeviceId;
+      const stampedItems = Array.isArray(rem?.items)
+        ? rem.items.map((it) => ({
+            ...it,
+            ownerDeviceId: it?.ownerDeviceId || resolvedOwner,
+          }))
+        : [];
+      return {
+        ...rem,
+        ownerDeviceId: resolvedOwner,
+        items: stampedItems,
+      };
+    }),
+    history: history.map((h) => ({
+      ...h,
+      ownerDeviceId: h?.ownerDeviceId || ownerDeviceId,
+    })),
+    updatedAt: snapshot?.updatedAt || new Date().toISOString(),
+  };
+}
+
+function extractOwnedSnapshot(snapshot, targetOwnerId) {
+  if (!targetOwnerId) {
+    return {
+      shoppingLists: [],
+      reminders: [],
+      history: [],
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  const matchesOwner = (entity) =>
+    (entity?.ownerDeviceId || entity?.createdByDeviceId) === targetOwnerId;
+
+  return {
+    shoppingLists: (Array.isArray(snapshot?.shoppingLists)
+      ? snapshot.shoppingLists
+      : []
+    ).filter(matchesOwner),
+    reminders: (Array.isArray(snapshot?.reminders)
+      ? snapshot.reminders
+      : []
+    ).filter(matchesOwner),
+    history: (Array.isArray(snapshot?.history)
+      ? snapshot.history
+      : []
+    ).filter(matchesOwner),
+    updatedAt: snapshot?.updatedAt || new Date().toISOString(),
+  };
+}
+
+function resolveHostDeviceIdFromPayload(payload, fallbackParticipants = []) {
+  if (typeof payload?.hostDeviceId === 'string' && payload.hostDeviceId.trim()) {
+    return payload.hostDeviceId.trim();
+  }
+  const normalized = normalizeParticipants(
+    payload?.participants || fallbackParticipants
+  );
+  return normalized[0]?.deviceId || null;
+}
+
+function buildStarFilteredViewFromPayload(
+  payload,
+  { role, deviceId, hostDeviceId }
+) {
+  const effectiveHostId =
+    hostDeviceId || resolveHostDeviceIdFromPayload(payload) || null;
+  const participants = normalizeParticipants(payload?.participants);
+  const partitions =
+    payload?.partitions && typeof payload.partitions === 'object'
+      ? payload.partitions
+      : null;
+
+  if (partitions) {
+    lastRoomPartitions = { ...partitions };
+    const allowedOwnerIds = new Set();
+    if (role === 'guest') {
+      if (effectiveHostId) allowedOwnerIds.add(effectiveHostId);
+      if (deviceId) allowedOwnerIds.add(deviceId);
+    } else {
+      if (deviceId) allowedOwnerIds.add(deviceId);
+      participants.forEach((p) => {
+        if (p?.deviceId) allowedOwnerIds.add(p.deviceId);
+      });
+      Object.keys(partitions).forEach((ownerId) => {
+        if (ownerId) allowedOwnerIds.add(ownerId);
+      });
+    }
+
+    let combined = {
+      shoppingLists: [],
+      reminders: [],
+      history: [],
+      updatedAt: payload?.updatedAt || new Date().toISOString(),
+    };
+    allowedOwnerIds.forEach((ownerId) => {
+      const part = partitions[ownerId];
+      if (!part || typeof part !== 'object') return;
+      combined = mergeSnapshotsOnJoin(combined, part);
+    });
+    return combined;
+  }
+
+  // Fallback for legacy payloads without partitions: strict ownerDeviceId filtering
+  const isOwnerAllowed = (entity) => {
+    const owner = entity?.ownerDeviceId || entity?.createdByDeviceId || null;
+    if (!owner) return true;
+    if (role === 'guest') {
+      return owner === deviceId || (effectiveHostId && owner === effectiveHostId);
+    }
+    if (owner === deviceId) return true;
+    return participants.some((p) => p?.deviceId === owner);
+  };
+
+  return {
+    shoppingLists: (Array.isArray(payload?.shoppingLists)
+      ? payload.shoppingLists
+      : []
+    ).filter(isOwnerAllowed),
+    reminders: (Array.isArray(payload?.reminders)
+      ? payload.reminders
+      : []
+    ).filter(isOwnerAllowed),
+    history: (Array.isArray(payload?.history) ? payload.history : []).filter(
+      isOwnerAllowed
+    ),
+    updatedAt: payload?.updatedAt || new Date().toISOString(),
+  };
+}
+
 async function readCurrentLocalSnapshot(deviceId = null, nickname = '') {
   const [shoppingLists, reminders, history] = await Promise.all([
     loadLists(),
@@ -529,23 +693,16 @@ async function readCurrentLocalSnapshot(deviceId = null, nickname = '') {
   ]);
   const resolvedDeviceId = deviceId || syncState.deviceId || null;
   const resolvedNickname = nickname || syncState.nickname || '';
-  const stampedLists = resolvedDeviceId
-    ? shoppingLists.map((list) =>
-        list?.createdByDeviceId
-          ? list
-          : {
-              ...list,
-              createdByDeviceId: resolvedDeviceId,
-              createdByNickname: resolvedNickname,
-            }
-      )
-    : shoppingLists;
-  return {
-    shoppingLists: stampedLists,
-    reminders,
-    history,
-    updatedAt: new Date().toISOString(),
-  };
+  return tagSnapshotWithOwner(
+    {
+      shoppingLists,
+      reminders,
+      history,
+      updatedAt: new Date().toISOString(),
+    },
+    resolvedDeviceId,
+    resolvedNickname
+  );
 }
 
 async function markPendingPush(flag) {
@@ -624,15 +781,20 @@ async function resetLocalSessionState({ peerDisconnectedNotice = '' } = {}) {
   clearTimers();
   await unsubscribeRealtimeChannel();
   lastAppliedRemoteUpdatedAt = null;
+  lastRoomPartitions = {};
   await Promise.all([
     AsyncStorage.removeItem(SYNC_ROOM_ID_KEY).catch(() => {}),
     AsyncStorage.removeItem(SYNC_JOINED_AT_KEY).catch(() => {}),
     AsyncStorage.removeItem(SYNC_LAST_SYNCED_AT_KEY).catch(() => {}),
     AsyncStorage.removeItem(SYNC_PENDING_PUSH_KEY).catch(() => {}),
+    AsyncStorage.removeItem(SYNC_ROLE_KEY).catch(() => {}),
+    AsyncStorage.removeItem(SYNC_HOST_DEVICE_ID_KEY).catch(() => {}),
   ]);
 
   updateSyncState({
     isLinked: false,
+    role: null,
+    hostDeviceId: null,
     roomId: null,
     participants: [],
     joinedAt: null,
@@ -695,12 +857,22 @@ async function applyRemoteRowIfNeeded(row) {
     return true;
   }
 
+  const resolvedHostId =
+    syncState.hostDeviceId || resolveHostDeviceIdFromPayload(payload);
+  const resolvedRole =
+    syncState.role ||
+    (resolvedHostId && resolvedHostId === deviceId ? 'host' : 'guest');
+
+  const filteredView = buildStarFilteredViewFromPayload(payload, {
+    role: resolvedRole,
+    deviceId,
+    hostDeviceId: resolvedHostId,
+  });
+
   await writeSyncedSnapshotSilently({
-    shoppingLists: Array.isArray(payload.shoppingLists)
-      ? payload.shoppingLists
-      : [],
-    reminders: Array.isArray(payload.reminders) ? payload.reminders : [],
-    history: Array.isArray(payload.history) ? payload.history : [],
+    shoppingLists: filteredView.shoppingLists,
+    reminders: filteredView.reminders,
+    history: filteredView.history,
   });
 
   const remoteParticipants = normalizeParticipants(payload.participants);
@@ -920,12 +1092,86 @@ async function pushLocalSnapshotToRoom(
           joinedAt: syncState.joinedAt || nowIso,
         });
 
+    const effectiveRole = payloadMeta?.role || syncState.role || 'host';
+    const effectiveHostId =
+      payloadMeta?.hostDeviceId ||
+      syncState.hostDeviceId ||
+      (effectiveRole === 'host' ? deviceId : null);
+
+    let nextPartitions =
+      payloadMeta?.partitions && typeof payloadMeta.partitions === 'object'
+        ? { ...payloadMeta.partitions }
+        : { ...lastRoomPartitions };
+
+    const ownSnapshot = extractOwnedSnapshot(snapshot, deviceId);
+
+    if (effectiveRole === 'guest') {
+      // Guest publishes ONLY its own items into its own partition, preserving Host + other partitions in room
+      if (!payloadMeta?.partitions && supabase && targetRoomId) {
+        try {
+          const { data: latestRow } = await supabase
+            .from(SYNC_TABLE)
+            .select('payload')
+            .eq('room_id', targetRoomId)
+            .maybeSingle();
+          if (
+            latestRow?.payload?.partitions &&
+            typeof latestRow.payload.partitions === 'object'
+          ) {
+            nextPartitions = { ...latestRow.payload.partitions };
+          }
+        } catch {
+          // keep cached lastRoomPartitions
+        }
+      }
+      nextPartitions[deviceId] = ownSnapshot;
+    } else {
+      // Host owns the room: partition all allowed lists/reminders/history by ownerDeviceId
+      const grouped = {};
+      const groupByOwner = (arr, key) => {
+        (Array.isArray(arr) ? arr : []).forEach((item) => {
+          const owner = item?.ownerDeviceId || item?.createdByDeviceId || deviceId;
+          if (!grouped[owner]) {
+            grouped[owner] = {
+              shoppingLists: [],
+              reminders: [],
+              history: [],
+              updatedAt: nowIso,
+            };
+          }
+          grouped[owner][key].push(item);
+        });
+      };
+      groupByOwner(snapshot.shoppingLists, 'shoppingLists');
+      groupByOwner(snapshot.reminders, 'reminders');
+      groupByOwner(snapshot.history, 'history');
+
+      if (!grouped[deviceId]) {
+        grouped[deviceId] = ownSnapshot;
+      }
+      nextPartitions = {
+        ...nextPartitions,
+        ...grouped,
+      };
+    }
+
+    lastRoomPartitions = { ...nextPartitions };
+    const hostPartition =
+      (effectiveHostId && nextPartitions[effectiveHostId]) || ownSnapshot;
+
     const cleanPayload = sanitizeJsonPayload({
-      shoppingLists: Array.isArray(snapshot.shoppingLists)
-        ? snapshot.shoppingLists
+      hostDeviceId: effectiveHostId || deviceId,
+      partitions: nextPartitions,
+      // Backward-compatible top-level arrays contain only Host's own data (never other guests)
+      shoppingLists: Array.isArray(hostPartition.shoppingLists)
+        ? hostPartition.shoppingLists
         : [],
-      reminders: Array.isArray(snapshot.reminders) ? snapshot.reminders : [],
-      history: Array.isArray(snapshot.history) ? snapshot.history : [],
+      reminders: Array.isArray(hostPartition.reminders)
+        ? hostPartition.reminders
+        : [],
+      history: Array.isArray(hostPartition.history)
+        ? hostPartition.history
+        : [],
       participants,
       lastUnlinkedBy:
         payloadMeta && payloadMeta.lastUnlinkedBy !== undefined
@@ -1046,15 +1292,25 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
     window.addEventListener('online', webOnlineHandler);
   }
 
-  const [deviceId, nickname, storedRoomId, storedJoinedAt, storedLastSynced, storedPending] =
-    await Promise.all([
-      getOrCreateDeviceId(),
-      getDeviceNickname(),
-      AsyncStorage.getItem(SYNC_ROOM_ID_KEY).catch(() => null),
-      AsyncStorage.getItem(SYNC_JOINED_AT_KEY).catch(() => null),
-      AsyncStorage.getItem(SYNC_LAST_SYNCED_AT_KEY).catch(() => null),
-      AsyncStorage.getItem(SYNC_PENDING_PUSH_KEY).catch(() => null),
-    ]);
+  const [
+    deviceId,
+    nickname,
+    storedRoomId,
+    storedJoinedAt,
+    storedLastSynced,
+    storedPending,
+    storedRole,
+    storedHostDeviceId,
+  ] = await Promise.all([
+    getOrCreateDeviceId(),
+    getDeviceNickname(),
+    AsyncStorage.getItem(SYNC_ROOM_ID_KEY).catch(() => null),
+    AsyncStorage.getItem(SYNC_JOINED_AT_KEY).catch(() => null),
+    AsyncStorage.getItem(SYNC_LAST_SYNCED_AT_KEY).catch(() => null),
+    AsyncStorage.getItem(SYNC_PENDING_PUSH_KEY).catch(() => null),
+    AsyncStorage.getItem(SYNC_ROLE_KEY).catch(() => null),
+    AsyncStorage.getItem(SYNC_HOST_DEVICE_ID_KEY).catch(() => null),
+  ]);
 
   const validRoomId = parseSyncRoomInput(storedRoomId);
   const pending = storedPending === 'true';
@@ -1063,6 +1319,8 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
     updateSyncState({
       initialized: true,
       isLinked: false,
+      role: null,
+      hostDeviceId: null,
       roomId: null,
       deviceId,
       nickname,
@@ -1079,11 +1337,21 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
   }
 
   const joinedAt = storedJoinedAt || storedLastSynced || new Date().toISOString();
+  const resolvedRole =
+    storedRole === 'host' || storedRole === 'guest'
+      ? storedRole
+      : storedHostDeviceId && storedHostDeviceId !== deviceId
+        ? 'guest'
+        : 'host';
+  const resolvedHostId =
+    storedHostDeviceId || (resolvedRole === 'host' ? deviceId : null);
   lastAppliedRemoteUpdatedAt = storedLastSynced || null;
 
   updateSyncState({
     initialized: true,
     isLinked: true,
+    role: resolvedRole,
+    hostDeviceId: resolvedHostId,
     roomId: validRoomId,
     deviceId,
     nickname,
@@ -1169,26 +1437,50 @@ export async function startSharingRoom(rawNickname) {
   }
 
   const deviceId = await getOrCreateDeviceId();
-  const wasAlreadyLinked = Boolean(syncState.isLinked && syncState.roomId);
-  const roomId = syncState.roomId || generateUuidV4();
-  const joinedAt = new Date().toISOString();
-  const initialParticipants = upsertSelfParticipant([], {
-    deviceId,
-    nickname: effectiveNickname,
-    joinedAt,
-  });
+  const wasAlreadyHostOfSameRoom = Boolean(
+    syncState.isLinked &&
+      syncState.roomId &&
+      syncState.role === 'host' &&
+      syncState.hostDeviceId === deviceId
+  );
 
-  const pushRes = await pushLocalSnapshotToRoom(null, roomId, {
+  // If device was previously a guest in another host's room, always create a fresh Host room
+  if (syncState.isLinked && !wasAlreadyHostOfSameRoom) {
+    clearTimers();
+    await unsubscribeRealtimeChannel();
+    lastRoomPartitions = {};
+  }
+
+  const roomId = wasAlreadyHostOfSameRoom ? syncState.roomId : generateUuidV4();
+  const joinedAt = new Date().toISOString();
+  const initialParticipants = upsertSelfParticipant(
+    wasAlreadyHostOfSameRoom ? syncState.participants : [],
+    {
+      deviceId,
+      nickname: effectiveNickname,
+      joinedAt,
+    }
+  );
+
+  const localSnap = await readCurrentLocalSnapshot(deviceId, effectiveNickname);
+  const ownOnlySnap = extractOwnedSnapshot(localSnap, deviceId);
+
+  const pushRes = await pushLocalSnapshotToRoom(ownOnlySnap, roomId, {
+    role: 'host',
+    hostDeviceId: deviceId,
+    partitions: { [deviceId]: ownOnlySnap },
     participants: initialParticipants,
     lastUnlinkedBy: null,
     unlinkedAt: null,
   });
 
   if (!pushRes.ok) {
-    if (!wasAlreadyLinked) {
+    if (!wasAlreadyHostOfSameRoom) {
       updateSyncState({
         initialized: true,
         isLinked: false,
+        role: null,
+        hostDeviceId: null,
         roomId: null,
         participants: [],
         joinedAt: null,
@@ -1212,11 +1504,15 @@ export async function startSharingRoom(rawNickname) {
   await Promise.all([
     AsyncStorage.setItem(SYNC_ROOM_ID_KEY, roomId),
     AsyncStorage.setItem(SYNC_JOINED_AT_KEY, joinedAt),
+    AsyncStorage.setItem(SYNC_ROLE_KEY, 'host'),
+    AsyncStorage.setItem(SYNC_HOST_DEVICE_ID_KEY, deviceId),
   ]);
 
   updateSyncState({
     initialized: true,
     isLinked: true,
+    role: 'host',
+    hostDeviceId: deviceId,
     roomId,
     nickname: effectiveNickname,
     participants: initialParticipants,
@@ -1308,6 +1604,7 @@ export async function joinSyncRoom(rawInput, rawNickname) {
   }
 
   const joinedAt = new Date().toISOString();
+  const roomHostDeviceId = resolveHostDeviceIdFromPayload(remoteRow.payload);
   const nextParticipants = upsertSelfParticipant(
     remoteRow.payload.participants,
     {
@@ -1317,12 +1614,32 @@ export async function joinSyncRoom(rawInput, rawNickname) {
     }
   );
 
+  // Guest only receives Host's items + own items (never other guests' items)
+  const remoteHostAndSelfView = buildStarFilteredViewFromPayload(
+    remoteRow.payload,
+    {
+      role: 'guest',
+      deviceId,
+      hostDeviceId: roomHostDeviceId,
+    }
+  );
   const localSnap = await readCurrentLocalSnapshot(deviceId, effectiveNickname);
-  const merged = mergeSnapshotsOnJoin(localSnap, remoteRow.payload);
+  const ownLocalSnap = extractOwnedSnapshot(localSnap, deviceId);
+  const merged = mergeSnapshotsOnJoin(ownLocalSnap, remoteHostAndSelfView);
 
   await writeSyncedSnapshotSilently(merged);
 
-  const pushRes = await pushLocalSnapshotToRoom(merged, roomId, {
+  const existingPartitions =
+    remoteRow.payload.partitions &&
+    typeof remoteRow.payload.partitions === 'object'
+      ? { ...remoteRow.payload.partitions }
+      : {};
+  existingPartitions[deviceId] = extractOwnedSnapshot(merged, deviceId);
+
+  const pushRes = await pushLocalSnapshotToRoom(ownLocalSnap, roomId, {
+    role: 'guest',
+    hostDeviceId: roomHostDeviceId,
+    partitions: existingPartitions,
     participants: nextParticipants,
     lastUnlinkedBy: null,
     unlinkedAt: null,
@@ -1348,6 +1665,10 @@ export async function joinSyncRoom(rawInput, rawNickname) {
   await Promise.all([
     AsyncStorage.setItem(SYNC_ROOM_ID_KEY, roomId),
     AsyncStorage.setItem(SYNC_JOINED_AT_KEY, joinedAt),
+    AsyncStorage.setItem(SYNC_ROLE_KEY, 'guest'),
+    roomHostDeviceId
+      ? AsyncStorage.setItem(SYNC_HOST_DEVICE_ID_KEY, roomHostDeviceId)
+      : AsyncStorage.removeItem(SYNC_HOST_DEVICE_ID_KEY),
   ]);
   lastAppliedRemoteUpdatedAt =
     pushRes.syncedAt || remoteRow.updated_at || joinedAt;
@@ -1355,6 +1676,8 @@ export async function joinSyncRoom(rawInput, rawNickname) {
   updateSyncState({
     initialized: true,
     isLinked: true,
+    role: 'guest',
+    hostDeviceId: roomHostDeviceId,
     roomId,
     nickname: effectiveNickname,
     participants: nextParticipants,
@@ -1459,8 +1782,24 @@ export async function forceSyncNow() {
         }
       );
 
-      const localSnap = await readCurrentLocalSnapshot(deviceId, effectiveNickname);
-      const merged = mergeSnapshotsOnJoin(localSnap, remoteRow.payload);
+      const resolvedHostId =
+        syncState.hostDeviceId ||
+        resolveHostDeviceIdFromPayload(remoteRow.payload);
+      const resolvedRole =
+        syncState.role ||
+        (resolvedHostId && resolvedHostId === deviceId ? 'host' : 'guest');
+
+      const remoteFilteredView = buildStarFilteredViewFromPayload(
+        remoteRow.payload,
+        {
+          role: resolvedRole,
+          deviceId,
+          hostDeviceId: resolvedHostId,
+        }
+      );
+
+      const localSnap = await readCurrentLocalSnapshot(deviceId, nickname);
+      const merged = mergeSnapshotsOnJoin(localSnap, remoteFilteredView);
       await writeSyncedSnapshotSilently(merged);
       if (
         remoteRow.updated_by !== deviceId &&
@@ -1469,6 +1808,8 @@ export async function forceSyncNow() {
         remoteAppliedCallback();
       }
       pushRes = await pushLocalSnapshotToRoom(merged, null, {
+        role: resolvedRole,
+        hostDeviceId: resolvedHostId,
         participants: nextParticipants,
         lastUnlinkedBy: null,
         unlinkedAt: null,

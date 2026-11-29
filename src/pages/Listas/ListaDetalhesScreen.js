@@ -355,9 +355,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     if (!list) return;
     const isCompleted = Boolean(list.completed);
     const originInfo = getListOriginInfo(list, syncState);
-    const headerSubtitle = originInfo
-      ? `${formatListDateLabel(list)} • ${originInfo.label}`
-      : formatListDateLabel(list);
+    const headerSubtitle = formatListDateLabel(list);
 
     navigation.setOptions({
       title: list.name,
@@ -378,16 +376,47 @@ export default function ListaDetalhesScreen({ route, navigation }) {
       },
       headerTitle: () => (
         <View style={localStyles.headerTitleWrap}>
-          <Text
-            style={[
-              localStyles.headerTitleName,
-              { color: colors.textoPrincipal },
-            ]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {list.name}
-          </Text>
+          <View style={localStyles.headerTitleNameRow}>
+            <Text
+              style={[
+                localStyles.headerTitleName,
+                { color: colors.textoPrincipal },
+              ]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {list.name}
+            </Text>
+            {originInfo ? (
+              <View
+                style={[
+                  localStyles.headerOriginBadge,
+                  {
+                    backgroundColor: originInfo.isOwn
+                      ? colors.verdeSuave
+                      : colors.surfaceMuted,
+                    borderColor: originInfo.isOwn
+                      ? colors.principal
+                      : colors.borderColor,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    localStyles.headerOriginBadgeText,
+                    {
+                      color: originInfo.isOwn
+                        ? colors.principal
+                        : colors.textoEscuro,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {originInfo.label}
+                </Text>
+              </View>
+            ) : null}
+          </View>
           <Text
             style={[
               localStyles.headerTitleDate,
@@ -2087,10 +2116,26 @@ const localStyles = StyleSheet.create({
     justifyContent: 'center',
     paddingRight: 2,
   },
+  headerTitleNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
   headerTitleName: {
     fontSize: 19,
     fontWeight: 'bold',
     flexShrink: 1,
+  },
+  headerOriginBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  headerOriginBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   headerTitleDate: {
     fontSize: 10.5,

@@ -1,11 +1,22 @@
-export const APP_VERSION = '1.1.6';
-export const APP_BUILD_TAG = '2026.11.29-sync-version-check-header-polish';
+export const APP_VERSION = '1.1.7';
+export const APP_BUILD_TAG = '2026.11.29-star-sync-bicolor-icon-badge-pos';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.1.7, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.1.8, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.1.7',
+    date: '29/11/2026',
+    title: 'Sincronização Direta Isolada, Ícone Bicolor e Selo ao Lado do Nome',
+    highlights: [
+      'Sincronização direta apenas com quem gerou o QR Code, sem cruzar listas entre convidados diferentes nem expor salas antigas ao gerar um novo QR Code.',
+      'Ícone de sincronização no topo mais limpo (sem bolinha extra), ficando amarelo enquanto aguarda outro aparelho e verde quando conectado.',
+      'Correção de contraste nos textos e botões do resumo rápido de sincronização em todos os temas (Claro, Escuro e Matrix Neon).',
+      'Selo de origem ("Minha lista" ou "Lista de [Nome]") movido para ao lado do nome da lista na tela inicial e nos detalhes da compra.',
+    ],
+  },
   {
     version: '1.1.6',
     date: '29/11/2026',
