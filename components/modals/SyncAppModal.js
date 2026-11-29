@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 import jsQR from 'jsqr';
 import ConfirmModal from './ShoppingModals/ConfirmModal';
+import PrivacyPolicyModal from './PrivacyPolicyModal';
 import { useAppSettings } from '../../src/context/AppSettingsContext';
 import {
   buildSyncQrValue,
@@ -141,6 +142,7 @@ export default function SyncAppModal({ visible, onClose }) {
   const [copyFeedback, setCopyFeedback] = useState('');
   const [showScanner, setShowScanner] = useState(false);
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
+  const [showPrivacyDetails, setShowPrivacyDetails] = useState(false);
 
   const webVideoRef = useRef(null);
   const webCanvasRef = useRef(null);
@@ -1036,10 +1038,28 @@ export default function SyncAppModal({ visible, onClose }) {
                   <Text
                     style={[styles.privacyNote, { color: colors.textMuted }]}
                   >
-                    Este nome fica salvo apenas neste aparelho e é usado somente
-                    para identificar seu dispositivo enquanto estiver
-                    sincronizado.
+                    Salvo apenas neste aparelho para identificar seu dispositivo
+                    enquanto estiver sincronizado.
                   </Text>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => setShowPrivacyDetails(true)}
+                    style={styles.learnMoreLink}
+                  >
+                    <FontAwesome6
+                      name="circle-info"
+                      size={12}
+                      color={colors.principal}
+                    />
+                    <Text
+                      style={[
+                        styles.learnMoreLinkText,
+                        { color: colors.principal },
+                      ]}
+                    >
+                      Saiba mais sobre privacidade
+                    </Text>
+                  </TouchableOpacity>
                 </View>
 
                 <TouchableOpacity
@@ -1371,6 +1391,11 @@ export default function SyncAppModal({ visible, onClose }) {
         onCancel={() => setShowUnlinkConfirm(false)}
         onConfirm={handleConfirmUnlink}
       />
+
+      <PrivacyPolicyModal
+        visible={showPrivacyDetails}
+        onClose={() => setShowPrivacyDetails(false)}
+      />
     </Modal>
   );
 }
@@ -1501,6 +1526,18 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     lineHeight: 16,
     marginTop: 7,
+  },
+  learnMoreLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    marginTop: 6,
+    paddingVertical: 2,
+  },
+  learnMoreLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   sectionBox: {
     padding: 14,

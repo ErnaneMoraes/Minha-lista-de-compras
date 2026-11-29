@@ -20,6 +20,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { FontAwesome6 } from '@expo/vector-icons';
 import ConfirmModal from './ConfirmModal';
 import SyncAppModal from '../SyncAppModal';
+import PrivacyPolicyModal from '../PrivacyPolicyModal';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
 import {
   THEME_LIST,
@@ -132,6 +133,7 @@ export default function SettingsModal({
 
   const [expandedSection, setExpandedSection] = useState(null); // null | 'themes' | 'photos' | 'backup' | 'support'
   const [isSyncModalVisible, setIsSyncModalVisible] = useState(false);
+  const [isPrivacyModalVisible, setIsPrivacyModalVisible] = useState(false);
   const [photoStats, setPhotoStats] = useState({
     count: 0,
     totalBytes: 0,
@@ -1949,14 +1951,40 @@ export default function SettingsModal({
                   <Text
                     style={[
                       styles.switchSettingDesc,
-                      { color: colors.textMuted, marginBottom: 12 },
+                      { color: colors.textMuted, marginBottom: 6 },
                     ]}
                   >
-                    Quando ativado, as fotos das etiquetas são salvas na nuvem
-                    (Supabase) e permanecem retidas no servidor mesmo após
-                    remoção da sua lista ou galeria (soft delete). Evite
+                    Fotos autorizadas são salvas na nuvem e permanecem retidas no
+                    servidor mesmo após exclusão no app (soft delete). Evite
                     fotografar dados pessoais.
                   </Text>
+
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => setIsPrivacyModalVisible(true)}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      alignSelf: 'flex-start',
+                      gap: 5,
+                      marginBottom: 12,
+                    }}
+                  >
+                    <FontAwesome6
+                      name="circle-info"
+                      size={12}
+                      color={colors.principal}
+                    />
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: '700',
+                        color: colors.principal,
+                      }}
+                    >
+                      Saiba mais sobre privacidade
+                    </Text>
+                  </TouchableOpacity>
 
                   {Platform.OS !== 'web' ? (
                     <>
@@ -2682,6 +2710,64 @@ export default function SettingsModal({
                 </View>
               ) : null}
             </View>
+
+            {/* 4.5. DEDICADO: PRIVACIDADE E ARMAZENAMENTO DE DADOS */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setIsPrivacyModalVisible(true)}
+              style={[
+                styles.accordionCard,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.borderColor,
+                  borderRadius: radiusCard,
+                  borderWidth,
+                },
+              ]}
+              accessibilityLabel="Abrir Privacidade e Armazenamento de Dados"
+            >
+              <View style={styles.accordionHeader}>
+                <View
+                  style={[
+                    styles.accordionIconWrap,
+                    {
+                      backgroundColor: colors.verdeSuave,
+                      borderRadius: Math.min(12, radiusButton),
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name="shield-halved"
+                    size={16}
+                    color={colors.badgeText || colors.principal}
+                  />
+                </View>
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <Text
+                    style={[
+                      styles.accordionTitle,
+                      { color: colors.textoEscuro },
+                    ]}
+                  >
+                    Privacidade e Armazenamento de Dados
+                  </Text>
+                  <Text
+                    style={[
+                      styles.accordionSubtitle,
+                      { color: colors.textMuted },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    Listas locais, nuvem das etiquetas (soft delete) e QR Code
+                  </Text>
+                </View>
+                <FontAwesome6
+                  name="chevron-right"
+                  size={14}
+                  color={colors.textMuted}
+                />
+              </View>
+            </TouchableOpacity>
 
             {/* 5. ACCORDION: SUPORTE E INFORMAÇÕES */}
             <View
@@ -3898,6 +3984,10 @@ export default function SettingsModal({
       <SyncAppModal
         visible={isSyncModalVisible}
         onClose={() => setIsSyncModalVisible(false)}
+      />
+      <PrivacyPolicyModal
+        visible={isPrivacyModalVisible}
+        onClose={() => setIsPrivacyModalVisible(false)}
       />
     </Modal>
   );

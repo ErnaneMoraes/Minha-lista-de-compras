@@ -275,6 +275,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     tagCloudConsent,
     setTagCloudConsent,
     openSettings,
+    notifyDataRestored,
     dataVersion,
   } = useAppSettings();
 
@@ -928,6 +929,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     const updated = await deleteItemFromList(list.id, itemToDelete.id);
     if (updated) setList(updated);
     setItemToDelete(null);
+    notifyDataRestored();
   };
 
   const handleConfirmDeletePhotoFromPreview = async () => {
@@ -944,6 +946,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     ]);
     setPhotoToDeleteFromPreview(null);
     setPreviewPhotoItem(null);
+    notifyDataRestored();
     await loadList();
   };
 

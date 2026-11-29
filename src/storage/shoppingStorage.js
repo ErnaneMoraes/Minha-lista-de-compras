@@ -557,22 +557,27 @@ export async function reopenList(listId) {
   return updated.find((list) => list.id === listId) || null;
 }
 
+function collectPhotoRefsFromLists(targetLists = []) {
+  const refs = [];
+  for (const list of Array.isArray(targetLists) ? targetLists : []) {
+    const items = Array.isArray(list?.items) ? list.items : [];
+    for (const it of items) {
+      if (it?.photoFilename || it?.tagPhotoPath || it?.tagPhotoUrl) {
+        refs.push({
+          photoFilename: it.photoFilename || null,
+          tagPhotoPath: it.tagPhotoPath || null,
+          tagPhotoUrl: it.tagPhotoUrl || null,
+        });
+      }
+    }
+  }
+  return refs;
+}
+
 export async function deleteList(listId) {
   const lists = await loadLists();
   const target = lists.find((list) => list.id === listId);
-  const photosToDelete = (Array.isArray(target?.items) ? target.items : [])
-    .filter((it) => it?.photoFilename || it?.tagPhotoPath)
-    .map((it) => ({
-      photoFilename: it.photoFilename || null,
-      tagPhotoPath: it.tagPhotoPath || null,
-    }));
-
-  const updated = lists.filter((list) => list.id !== listId);
-  await saveLists(updated);
-
-  if (photosToDelete.length > 0) {
-    await deleteMultipleTagPhotoFiles(photosToDelete);
-  }
+  const photosToDelete = target ? collectPhotoRefsFromLists([target]) : [];
 
   const history = await loadHistory();
   const filteredHistory = history.filter((h) => h.listId !== listId);
@@ -583,32 +588,21 @@ export async function deleteList(listId) {
     );
   }
 
+  const updated = lists.filter((list) => list.id !== listId);
+  await saveLists(updated);
+
+  if (photosToDelete.length > 0) {
+    await deleteMultipleTagPhotoFiles(photosToDelete);
+  }
+
   return updated;
 }
 
 export async function deleteMultipleLists(listIds) {
   const idSet = new Set(Array.isArray(listIds) ? listIds : []);
   const lists = await loadLists();
-  const photosToDelete = [];
-  for (const list of lists) {
-    if (idSet.has(list.id) && Array.isArray(list.items)) {
-      for (const it of list.items) {
-        if (it?.photoFilename || it?.tagPhotoPath) {
-          photosToDelete.push({
-            photoFilename: it.photoFilename || null,
-            tagPhotoPath: it.tagPhotoPath || null,
-          });
-        }
-      }
-    }
-  }
-
-  const updated = lists.filter((list) => !idSet.has(list.id));
-  await saveLists(updated);
-
-  if (photosToDelete.length > 0) {
-    await deleteMultipleTagPhotoFiles(photosToDelete);
-  }
+  const targetLists = lists.filter((list) => idSet.has(list.id));
+  const photosToDelete = collectPhotoRefsFromLists(targetLists);
 
   const history = await loadHistory();
   const filteredHistory = history.filter((h) => !idSet.has(h.listId));
@@ -617,6 +611,13 @@ export async function deleteMultipleLists(listIds) {
       STORAGE_KEYS.HISTORY,
       JSON.stringify(filteredHistory)
     );
+  }
+
+  const updated = lists.filter((list) => !idSet.has(list.id));
+  await saveLists(updated);
+
+  if (photosToDelete.length > 0) {
+    await deleteMultipleTagPhotoFiles(photosToDelete);
   }
 
   return updated;
@@ -806,10 +807,15 @@ export async function deleteItemFromList(listId, itemId) {
   const updated = lists.map((list) => {
     if (list.id !== listId) return list;
     const targetItem = (list.items || []).find((item) => item.id === itemId);
-    if (targetItem?.photoFilename || targetItem?.tagPhotoPath) {
+    if (
+      targetItem?.photoFilename ||
+      targetItem?.tagPhotoPath ||
+      targetItem?.tagPhotoUrl
+    ) {
       photoToDelete = {
         photoFilename: targetItem.photoFilename || null,
         tagPhotoPath: targetItem.tagPhotoPath || null,
+        tagPhotoUrl: targetItem.tagPhotoUrl || null,
       };
     }
     return {
@@ -886,6 +892,7 @@ export async function removeTagPhotosFromItems(photoTargets) {
 export async function removeAllTagPhotos() {
   const lists = await loadLists();
   let removedCount = 0;
+  const nowIso = new Date().toISOString();
   const refsToDelete = [];
 
   const updated = lists.map((list) => {
@@ -898,6 +905,7 @@ export async function removeAllTagPhotos() {
         refsToDelete.push({
           photoFilename: item.photoFilename || null,
           tagPhotoPath: item.tagPhotoPath || null,
+          tagPhotoUrl: item.tagPhotoUrl || null,
         });
         const {
           photoFilename,
@@ -907,11 +915,11 @@ export async function removeAllTagPhotos() {
           photoBytes,
           ...rest
         } = item;
-        return rest;
+        return { ...rest, updatedAt: nowIso };
       }
       return item;
     });
-    return changed ? { ...list, items: nextItems } : list;
+    return changed ? { ...list, updatedAt: nowIso, items: nextItems } : list;
   });
 
   await Promise.all([saveLists(updated), deleteAllTagPhotos(refsToDelete)]);
@@ -929,10 +937,11 @@ export async function runTagPhotoRetentionCleanup(retentionDays) {
 
 export async function deleteAllShoppingLists() {
   const lists = await loadLists();
+  const allPhotoRefs = collectPhotoRefsFromLists(lists);
   await Promise.all([
     AsyncStorage.setItem(STORAGE_KEYS.LISTS, JSON.stringify([])),
     AsyncStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify([])),
-    deleteAllTagPhotos(),
+    deleteAllTagPhotos(allPhotoRefs),
   ]);
   emitLocalDataMutation();
   return { deletedLists: lists.length };
@@ -946,12 +955,14 @@ export async function deleteAllReminderLists() {
 }
 
 export async function deleteAllAppData() {
+  const lists = await loadLists();
+  const allPhotoRefs = collectPhotoRefsFromLists(lists);
   await Promise.all([
     AsyncStorage.setItem(STORAGE_KEYS.LISTS, JSON.stringify([])),
     AsyncStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify([])),
     AsyncStorage.setItem(STORAGE_KEYS.REMINDERS, JSON.stringify([])),
     AsyncStorage.removeItem(LEARNED_CATEGORIES_KEY),
-    deleteAllTagPhotos(),
+    deleteAllTagPhotos(allPhotoRefs),
   ]);
   emitLocalDataMutation();
   return { cleared: true };

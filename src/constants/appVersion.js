@@ -1,11 +1,21 @@
-export const APP_VERSION = '1.1.2';
-export const APP_BUILD_TAG = '2026.11.29-sync-bilateral-nickname';
+export const APP_VERSION = '1.1.3';
+export const APP_BUILD_TAG = '2026.11.29-guided-onboarding-privacy-gallery-fix';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.1.3, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.1.4, 1.2.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.1.3',
+    date: '29/11/2026',
+    title: 'Onboarding Guiado, Privacidade Resumida e Limpeza Imediata da Galeria',
+    highlights: [
+      'Novo onboarding interativo etapa por etapa (Etapa 1 a 5) com destaque progressivo no cartão atual, esmaecimento dos cartões seguintes, botão "Próximo" / "Começar a Usar" e atalho "Pular apresentação".',
+      'Avisos de privacidade de primeiro uso encurtados para leitura rápida com botão "Saiba mais sobre privacidade" abrindo o novo modal "Privacidade e Armazenamento de Dados", também acessível diretamente nas Configurações.',
+      'Garantida a remoção imediata das fotos das etiquetas na Galeria e nas listas sincronizadas ao excluir um produto ou uma lista inteira, mantendo o soft delete preservado no Supabase.',
+    ],
+  },
   {
     version: '1.1.2',
     date: '29/11/2026',

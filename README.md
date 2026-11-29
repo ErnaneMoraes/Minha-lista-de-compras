@@ -58,7 +58,7 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
 ### 5. Fotos das Etiquetas Compactadas (Supabase Storage), Soft Delete Transparente e Consentimento
 - **Consentimento Transparente na Primeira Captura (`TagPhotoConsentModal`):** Antes de fotografar a primeira etiqueta, o aplicativo exibe um aviso claro em português (**"Armazenamento e Privacidade das Etiquetas"**) explicando que as imagens são enviadas à nuvem (Supabase) para manter a Galeria sincronizada e aprimorar o OCR, e que permanecem retidas no servidor mesmo após exclusão na lista ou galeria — com escolha livre entre **Concordar e Salvar Etiquetas** ou **Usar Apenas Leitura Local (Sem Nuvem)**, além de aviso permanente na câmera e alternância em **Configurações > Câmera e Fotos das Etiquetas**.
 - **Armazenamento Unificado (Android + Web):** Quando autorizado, o recorte é compactado (largura máx. `800px`, JPEG `0.75`) e enviado ao bucket **`etiquetas`** no **Supabase Storage**, registrando metadados de auditoria na tabela **`public.tag_photos`** (`storage_path`, `public_url`, `device_id`, `product_name`, `extracted_price`, `consent_accepted`, `deleted_at`).
-- **Política de Soft Delete:** Ao remover uma foto de um item, excluir uma lista/item ou apagar imagens na **Galeria de Etiquetas**, o app executa apenas **Soft Delete** (marca `deleted_at` em `public.tag_photos` e oculta imediatamente no aplicativo), preservando o arquivo no bucket sem excluir fisicamente do servidor.
+- **Política de Soft Delete e Ocultação Imediata:** Ao remover uma foto de um item, excluir um produto ou apagar uma lista inteira, o app executa **Soft Delete** (`deleted_at` em `public.tag_photos` preservando o arquivo no bucket) e remove imediatamente as referências das listas locais, do espelhamento (`sync_rooms`) e da **Galeria de Etiquetas**, que exibe exclusivamente fotos vinculadas a itens ativos do usuário.
 - **Visualização Rápida e Galeria Unificada (Android e Web):** Produtos com foto exibem o ícone de miniatura com modal de ampliação e opção de exclusão tanto no celular quanto no navegador, mantendo a **Galeria de Etiquetas** 100% funcional em ambas as plataformas.
 
 ### 6. Backup Compactado (`.zip` / `.json`), Exclusão Granular e Integração Android
@@ -75,8 +75,9 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
   - **Material You** *(padrão)* — claro minimalista (`#F1F3F4`), destaque azul (`#1A73E8`), botões/filtros em pílula, cartões brancos flutuantes e preços tabulares
   - **Material You Escuro** — contraparte escura tonal (`#111318` / `#1D2026`), destaque suave (`#A8C7FA`) e texto de alto contraste (`#E2E2E9`)
   - **Matrix Neon** — tema escuro de alto contraste verde fósforo com geometria reta/tech
-- **Onboarding Compacto e Revisitável:** Tela inicial de boas-vindas com cabeçalho enxuto, 4 guias práticos diretos ao ponto e bloco unificado de **Câmera e Fotos das Etiquetas** (salvamento das fotos, som da câmera e retenção automática sincronizados diretamente com `Configurações`, persistido em `@mlc_offline:onboarding_completed`), podendo ser revista a qualquer momento pelo botão **"Rever Tela de Boas-Vindas (Onboarding)"** em **Configurações > Ajuda**.
-- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.1.2`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade sem cadastro (`100%` local quando não sincronizado) e link do repositório oficial (`Sobre`).
+- **Onboarding Guiado por Etapas e Revisitável:** Tela inicial de boas-vindas com leitura sequencial em 5 etapas (**Etapa 1 de 5** até **Etapa 5 de 5**), destaque progressivo com foco no cartão ativo, botão **`Próximo`** / **`Começar a Usar`**, atalho **`Pular apresentação`** e bloco de **Câmera e Fotos das Etiquetas**, podendo ser revista a qualquer momento em **Configurações > Ajuda**.
+- **Central de Privacidade e Avisos Resumidos (`PrivacyPolicyModal`):** Diálogos de primeiro uso curtos (máximo de 2 frases objetivas) acompanhados de **`Saiba mais sobre privacidade`**, abrindo o modal detalhado **"Privacidade e Armazenamento de Dados"** — também fixado em **Configurações**.
+- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.1.3`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade sem cadastro e link do repositório oficial (`Sobre`).
 - **Sincronizar App em Tempo Real via QR Code (sem Login) e Desvinculação Bilateral:** Em **Configurações > Sincronizar App**, informe um **Nome ou Apelido local** (salvo apenas no aparelho e usado só enquanto sincronizado) e escolha entre **Compartilhar QR Code** ou **Ler QR Code** (câmera Android/Web, imagem `jsQR` ou colagem de código). O sistema exibe a presença do outro dispositivo (**Conectado com: ...**), sincroniza com `upsert` idempotente + fallback automático por polling (`10s`), diagnostica erros reais e realiza **desvinculação bilateral automática** quando um dos aparelhos encerra a conexão.
 - **Resiliência, Privacidade (LGPD) e Telemetria Local:** Proteção global com `<ErrorBoundary>`, logs técnicos locais anônimos em conformidade com a LGPD (com versão/build, registro de falhas e telemetria comparando preenchimento automático vs. editado manualmente, sem coleta de dados pessoais), otimização com `React.memo` e confirmações seguras via `ConfirmModal`.
 
@@ -138,7 +139,8 @@ Minha lista de compras/
 │   ├── modals/
 │   │   ├── WebImageCropperModal.js           # Recorte interativo HTML5 Canvas exclusivo para Web
 │   │   ├── SyncAppModal.js                   # Modal de pareamento QR Code, diagnóstico e status Realtime
-│   │   ├── TagPhotoConsentModal.js           # Aviso transparente de privacidade e Soft Delete na 1ª captura
+│   │   ├── PrivacyPolicyModal.js             # Central completa "Privacidade e Armazenamento de Dados"
+│   │   ├── TagPhotoConsentModal.js           # Aviso resumido de consentimento na 1ª captura (+ Saiba mais)
 │   │   └── ShoppingModals/
 │   │       ├── CameraCaptureModal.js         # Câmera e recorte nativos do Android/iOS (intacto)
 │   │       ├── WebCameraCaptureModal.js      # Visor de câmera Web ao vivo com galeria e overlay nativo
@@ -324,7 +326,7 @@ npm run build:apk
 Ao final do processo, o arquivo estará pronto em:
 
 ```text
-builds/minha-lista-compras-v1.1.2.apk
+builds/minha-lista-compras-v1.1.3.apk
 ```
 
 > **Dica:** A pasta `builds/` e arquivos `*.apk` estão listados no `.gitignore` para evitar o versionamento acidental de binários no repositório.

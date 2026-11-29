@@ -39,6 +39,7 @@ export default function ListasScreen({ navigation }) {
     radiusButton,
     borderWidth,
     dataVersion,
+    notifyDataRestored,
   } = useAppSettings();
   const [lists, setLists] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -135,6 +136,7 @@ export default function ListasScreen({ navigation }) {
     if (!listToDelete) return;
     await deleteList(listToDelete.id);
     setListToDelete(null);
+    notifyDataRestored();
     await fetchLists();
   };
 
@@ -171,6 +173,7 @@ export default function ListasScreen({ navigation }) {
     setShowBatchDeleteConfirm(false);
     setSelectionMode(false);
     setSelectedIds([]);
+    notifyDataRestored();
     await fetchLists();
   };
 

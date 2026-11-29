@@ -29,9 +29,8 @@ import {
 import {
   getTagPhotoUri,
   getTagPhotosStorageStats,
-  listSupabaseTagPhotos,
   formatBytesBR,
-} from '../../services/tagPhotoStorage';
+} from '../../services/tagPhotoService';
 
 // Exact same period filters as RelatorioScreen (Resumo de Gastos)
 const PERIOD_FILTERS = [
@@ -81,14 +80,8 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
 
   const fetchGallery = useCallback(async () => {
     try {
-      const [lists, remotePhotos] = await Promise.all([
-        loadLists(),
-        listSupabaseTagPhotos().catch(() => []),
-      ]);
-
+      const lists = await loadLists();
       const entries = [];
-      const seenPaths = new Set();
-      const seenFilenames = new Set();
 
       for (const list of lists) {
         const items = Array.isArray(list?.items) ? list.items : [];
@@ -97,8 +90,6 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
           if (!uri) continue;
           const photoKey =
             item.tagPhotoPath || item.photoFilename || item.tagPhotoUrl || uri;
-          if (item.tagPhotoPath) seenPaths.add(item.tagPhotoPath);
-          if (item.photoFilename) seenFilenames.add(item.photoFilename);
           const capturedAt = item.photoCapturedAt || list.createdAt || null;
           entries.push({
             id: `${list.id}-${item.id}-${photoKey}`,
@@ -124,38 +115,10 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
         }
       }
 
-      // Inclui objetos do bucket "etiquetas" no Supabase Storage que ainda não estejam nas listas locais
-      let remoteOnlyBytes = 0;
-      for (const rp of remotePhotos) {
-        if (
-          (rp.tagPhotoPath && seenPaths.has(rp.tagPhotoPath)) ||
-          (rp.photoFilename && seenFilenames.has(rp.photoFilename))
-        ) {
-          continue;
-        }
-        const capturedAt = rp.updatedAt || null;
-        const sizeBytes = Number(rp.sizeBytes) || 0;
-        remoteOnlyBytes += sizeBytes;
-        entries.push({
-          id: `supabase-${rp.tagPhotoPath}`,
-          photoKey: rp.tagPhotoPath,
-          photoFilename: rp.photoFilename || null,
-          tagPhotoPath: rp.tagPhotoPath,
-          tagPhotoUrl: rp.uri,
-          photoBytes: sizeBytes,
-          uri: rp.uri,
-          productName: 'Etiqueta salva na nuvem',
-          listName: 'Supabase Storage',
-          price: 0,
-          capturedAt,
-          timestamp: capturedAt ? new Date(capturedAt).getTime() || 0 : 0,
-        });
-      }
-
       entries.sort((a, b) => b.timestamp - a.timestamp);
       setPhotoEntries(entries);
       const stats = await getTagPhotosStorageStats(lists);
-      const totalBytes = (Number(stats.totalBytes) || 0) + remoteOnlyBytes;
+      const totalBytes = Number(stats.totalBytes) || 0;
       setStorageStats({
         count: entries.length,
         totalBytes,

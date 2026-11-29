@@ -1,7 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Modal,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -9,6 +8,7 @@ import {
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
 import { useAppSettings } from '../../src/context/AppSettingsContext';
+import PrivacyPolicyModal from './PrivacyPolicyModal';
 
 export default function TagPhotoConsentModal({
   visible,
@@ -24,6 +24,7 @@ export default function TagPhotoConsentModal({
     radiusButton,
     borderWidth,
   } = useAppSettings();
+  const [showPrivacyDetails, setShowPrivacyDetails] = useState(false);
 
   if (!visible) return null;
 
@@ -61,7 +62,7 @@ export default function TagPhotoConsentModal({
               >
                 <FontAwesome6
                   name="shield-halved"
-                  size={18}
+                  size={17}
                   color={colors.principal}
                 />
               </View>
@@ -75,7 +76,7 @@ export default function TagPhotoConsentModal({
                   },
                 ]}
               >
-                Armazenamento e Privacidade das Etiquetas
+                Salvar Fotos de Etiquetas na Nuvem?
               </Text>
             </View>
             <TouchableOpacity
@@ -87,92 +88,32 @@ export default function TagPhotoConsentModal({
                   borderRadius: radiusButton,
                 },
               ]}
-              accessibilityLabel="Fechar aviso de privacidade das etiquetas"
+              accessibilityLabel="Fechar aviso de privacidade"
             >
               <FontAwesome6 name="xmark" size={15} color={colors.textoEscuro} />
             </TouchableOpacity>
           </View>
 
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.bodyContent}
+          <Text style={[styles.summaryText, { color: colors.textMuted }]}>
+            Ao concordar, as fotos das etiquetas são salvas na nuvem para
+            sincronizar sua galeria e permanecem retidas no servidor mesmo após
+            exclusão no app (soft delete). Evite fotografar dados pessoais.
+          </Text>
+
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => setShowPrivacyDetails(true)}
+            style={styles.learnMoreBtn}
           >
-            <Text style={[styles.introText, { color: colors.textoEscuro }]}>
-              Antes de fotografar sua primeira etiqueta de prateleira, escolha
-              como deseja armazenar as imagens:
+            <FontAwesome6
+              name="circle-info"
+              size={13}
+              color={colors.principal}
+            />
+            <Text style={[styles.learnMoreText, { color: colors.principal }]}>
+              Saiba mais sobre privacidade
             </Text>
-
-            <View
-              style={[
-                styles.infoBox,
-                {
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: colors.borderColor,
-                  borderRadius: radiusCard,
-                  borderWidth,
-                },
-              ]}
-            >
-              <View style={styles.pointRow}>
-                <FontAwesome6
-                  name="cloud-arrow-up"
-                  size={14}
-                  color={colors.principal}
-                  style={styles.pointIcon}
-                />
-                <Text style={[styles.pointText, { color: colors.textoEscuro }]}>
-                  <Text style={styles.bold}>Galeria sincronizada e OCR:</Text>{' '}
-                  ao concordar, as fotos das etiquetas são salvas na nuvem
-                  (Supabase) para aparecerem na sua{' '}
-                  <Text style={styles.bold}>Galeria de Etiquetas</Text> em
-                  outros aparelhos e ajudar a aprimorar o reconhecimento de
-                  produtos e preços.
-                </Text>
-              </View>
-
-              <View style={styles.pointRow}>
-                <FontAwesome6
-                  name="database"
-                  size={14}
-                  color={colors.warningText || colors.principal}
-                  style={styles.pointIcon}
-                />
-                <Text style={[styles.pointText, { color: colors.textoEscuro }]}>
-                  <Text style={styles.bold}>
-                    Retenção no servidor (Soft Delete):
-                  </Text>{' '}
-                  mesmo após você remover uma foto da sua lista pessoal ou da
-                  Galeria de Etiquetas,{' '}
-                  <Text style={styles.bold}>
-                    a imagem permanece retida no servidor
-                  </Text>{' '}
-                  (apenas ocultada e desvinculada do seu aplicativo).
-                </Text>
-              </View>
-
-              <View style={styles.pointRow}>
-                <FontAwesome6
-                  name="triangle-exclamation"
-                  size={14}
-                  color={colors.logoutRed}
-                  style={styles.pointIcon}
-                />
-                <Text style={[styles.pointText, { color: colors.textoEscuro }]}>
-                  <Text style={styles.bold}>Não fotografe dados pessoais:</Text>{' '}
-                  enquadre somente a etiqueta de preço da gôndola. Evite
-                  documentos, rostos, notas fiscais com CPF ou cartões.
-                </Text>
-              </View>
-            </View>
-
-            <Text style={[styles.footnoteText, { color: colors.textMuted }]}>
-              Você pode alterar essa preferência a qualquer momento em{' '}
-              <Text style={styles.bold}>
-                Configurações &gt; Câmera e Fotos das Etiquetas
-              </Text>
-              .
-            </Text>
-          </ScrollView>
+          </TouchableOpacity>
 
           <View style={styles.actionsCol}>
             <TouchableOpacity
@@ -194,7 +135,7 @@ export default function TagPhotoConsentModal({
               <Text
                 style={[styles.primaryBtnText, { color: colors.textoPrincipal }]}
               >
-                Concordar e Salvar Etiquetas
+                Concordar e Salvar
               </Text>
             </TouchableOpacity>
 
@@ -219,12 +160,17 @@ export default function TagPhotoConsentModal({
               <Text
                 style={[styles.secondaryBtnText, { color: colors.textoEscuro }]}
               >
-                Usar Apenas Leitura Local (Sem Nuvem)
+                Usar Apenas Localmente
               </Text>
             </TouchableOpacity>
           </View>
         </View>
       </View>
+
+      <PrivacyPolicyModal
+        visible={showPrivacyDetails}
+        onClose={() => setShowPrivacyDetails(false)}
+      />
     </Modal>
   );
 }
@@ -239,15 +185,14 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: 460,
-    maxHeight: '90%',
+    maxWidth: 440,
     padding: 18,
   },
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 10,
     gap: 10,
   },
   headerLeft: {
@@ -257,14 +202,14 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   iconBadge: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     justifyContent: 'center',
     alignItems: 'center',
   },
   title: {
     flex: 1,
-    fontSize: 16.5,
+    fontSize: 16,
     fontWeight: 'bold',
     lineHeight: 21,
   },
@@ -274,41 +219,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  bodyContent: {
-    gap: 12,
-    paddingBottom: 8,
-  },
-  introText: {
+  summaryText: {
     fontSize: 13.5,
-    lineHeight: 19,
+    lineHeight: 19.5,
   },
-  infoBox: {
-    padding: 13,
-    gap: 11,
-  },
-  pointRow: {
+  learnMoreBtn: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingVertical: 8,
+    marginTop: 4,
   },
-  pointIcon: {
-    marginTop: 3,
-    width: 22,
-  },
-  pointText: {
-    flex: 1,
-    fontSize: 12.8,
-    lineHeight: 18.5,
-  },
-  bold: {
-    fontWeight: 'bold',
-  },
-  footnoteText: {
-    fontSize: 12,
-    lineHeight: 17,
-    textAlign: 'center',
+  learnMoreText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   actionsCol: {
-    marginTop: 12,
+    marginTop: 8,
     gap: 9,
   },
   primaryBtn: {
@@ -332,7 +260,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   secondaryBtnText: {
-    fontSize: 13.2,
+    fontSize: 13.5,
     fontWeight: '700',
   },
 });
