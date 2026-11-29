@@ -3,6 +3,7 @@ import Constants from 'expo-constants';
 
 export const SUPABASE_TAG_BUCKET = 'etiquetas';
 export const SUPABASE_TAG_PHOTOS_TABLE = 'tag_photos';
+export const SUPABASE_SCANNED_PRODUCTS_TABLE = 'scanned_products';
 export const SUPABASE_MISSING_CONFIG_ERROR =
   'Configuração do Supabase ausente neste build (EXPO_PUBLIC_SUPABASE_URL / ANON_KEY).';
 

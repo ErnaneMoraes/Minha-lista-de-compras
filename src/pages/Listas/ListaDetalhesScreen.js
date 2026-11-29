@@ -31,7 +31,10 @@ import {
   HeaderSyncButton,
 } from '../../../components/common/HeaderActionButtons';
 import { recognizeShelfLabel } from '../../services/labelOcr';
-import { identificarProdutoDaEtiqueta } from '../../services/productLookupService';
+import {
+  identificarProdutoDaEtiqueta,
+  saveScannedProductToCatalog,
+} from '../../services/productLookupService';
 import {
   recordItemConfirmationLog,
   recordManualItemAddLog,
@@ -635,6 +638,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
           description:
             reminderTemplate.notes ?? reminderTemplate.description ?? '',
           sourceReminderId: reminderTemplate.id || null,
+          barcode: resolvedBarcode || '',
           ...photoFields,
         }
       : {
@@ -650,6 +654,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
           category: normalizeCategoryName(enrichedCategory || 'Outros'),
           description: '',
           sourceReminderId: null,
+          barcode: resolvedBarcode || '',
           ...photoFields,
         };
 
@@ -778,6 +783,15 @@ export default function ListaDetalhesScreen({ route, navigation }) {
 
   const handleSubmitModalItem = async (itemData) => {
     if (!list || list.completed) return;
+    const itemBarcode = itemData.barcode || editingItem?.barcode || '';
+    if (itemBarcode && itemData.name) {
+      saveScannedProductToCatalog({
+        barcode: itemBarcode,
+        name: itemData.name,
+        category: itemData.category,
+        lastPrice: itemData.price,
+      }).catch(() => {});
+    }
     let updated;
     if (modalMode === 'edit' && editingItem?.id) {
       updated = await updateItemInList(list.id, editingItem.id, itemData);

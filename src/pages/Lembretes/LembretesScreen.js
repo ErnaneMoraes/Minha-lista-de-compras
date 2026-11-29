@@ -561,6 +561,7 @@ export default function LembretesScreen({ navigation }) {
         ) : (
           <FlatList
             data={reminderLists}
+            extraData={syncState}
             keyExtractor={(item) => item.id}
             renderItem={renderReminderListCard}
             contentContainerStyle={{ paddingTop: 6, paddingBottom: 24 }}

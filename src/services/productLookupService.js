@@ -8,6 +8,10 @@ import {
   clearDiagnosticLogs,
   recordScannerLog,
 } from './diagnosticLogService';
+import {
+  supabase,
+  SUPABASE_SCANNED_PRODUCTS_TABLE,
+} from './supabaseClient';
 
 export const OFF_CACHE_STORAGE_KEY = '@mlc_offline:off_product_cache';
 export const MAX_CACHE_ENTRIES = 300;
@@ -586,6 +590,43 @@ export function isValidCommercialBarcode(barcode) {
   return isValidGtinBarcode(barcode);
 }
 
+/**
+ * Saves or updates a confirmed product in Supabase `public.scanned_products`
+ * so future barcode scans hit Stage 1 instantly before external APIs.
+ */
+export async function saveScannedProductToCatalog({
+  barcode,
+  name,
+  brand = '',
+  category = '',
+  lastPrice = null,
+} = {}) {
+  const cleanBarcode = String(barcode || '').replace(/\D/g, '');
+  const cleanName = String(name || '').trim();
+  if (!supabase || cleanBarcode.length < 8 || cleanName.length < 2) {
+    return false;
+  }
+  const numericPrice = Number(lastPrice);
+  const payload = {
+    barcode: cleanBarcode,
+    name: cleanName,
+    brand: String(brand || '').trim() || null,
+    category: category ? normalizeCategoryName(category) : null,
+    last_price:
+      Number.isFinite(numericPrice) && numericPrice > 0 ? numericPrice : null,
+    updated_at: new Date().toISOString(),
+  };
+
+  try {
+    const { error } = await supabase
+      .from(SUPABASE_SCANNED_PRODUCTS_TABLE)
+      .upsert(payload, { onConflict: 'barcode' });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export async function identificarProdutoDaEtiqueta({
   rawText = '',
   barcode = '',
@@ -656,7 +697,65 @@ export async function identificarProdutoDaEtiqueta({
   let lastStatus = '-';
   let lastSummary = 'Sem correspondência';
 
-  // 2. Flow 1 — Commercial Barcode (GS1 Brasil 789/790 ou EAN-8, timeout 6.5s + 1 retry rápido em 5xx/rede + fallback Open Products Facts em 404)
+  // 2. Stage 1 — Own Collaborative Database (`public.scanned_products` in Supabase)
+  if (commercialBarcode && supabase) {
+    try {
+      const { data: dbProduct, error: dbError } = await supabase
+        .from(SUPABASE_SCANNED_PRODUCTS_TABLE)
+        .select('*')
+        .eq('barcode', cleanBarcode)
+        .maybeSingle();
+
+      if (!dbError && dbProduct && dbProduct.name && isValidApiProductName(dbProduct.name)) {
+        const resolvedCat = normalizeCategoryName(
+          dbProduct.category || inferCategorySmart(dbProduct.name) || 'Outros'
+        );
+        const durationMs = Date.now() - startedAtMs;
+
+        // Increment scan_count in background
+        supabase
+          .from(SUPABASE_SCANNED_PRODUCTS_TABLE)
+          .update({
+            scan_count: (Number(dbProduct.scan_count) || 0) + 1,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('barcode', cleanBarcode)
+          .then(() => {})
+          .catch(() => {});
+
+        await writeCompactCacheEntry(eanCacheKey, dbProduct.name, resolvedCat);
+        await appendDiagnosticLog({
+          ...baseLog,
+          routeTaken: 'Stage 1: Base Própria (scanned_products)',
+          requestUrl: SUPABASE_SCANNED_PRODUCTS_TABLE,
+          httpStatus: 200,
+          durationMs,
+          apiResultSummary: `DB: ${dbProduct.name} (${resolvedCat})`,
+          finalOrigin: 'api',
+        });
+
+        return {
+          nome: dbProduct.name,
+          marca: dbProduct.brand || '',
+          quantidade: '',
+          categoriaSugerida: resolvedCat,
+          lastPrice:
+            dbProduct.last_price !== null && dbProduct.last_price !== undefined
+              ? Number(dbProduct.last_price)
+              : null,
+          origem: 'api',
+          barcode: cleanBarcode,
+          httpStatus: 200,
+          durationMs,
+          routeTaken: 'Stage 1: Base Própria (scanned_products)',
+        };
+      }
+    } catch {
+      // Fall through to Stage 2 external API
+    }
+  }
+
+  // 3. Stage 2 — External Commercial Barcode API (GS1 Brasil 789/790 ou EAN-8, timeout 6.5s + 1 retry rápido em 5xx/rede + fallback Open Products Facts em 404)
   if (commercialBarcode) {
     const offFields =
       'product_name,product_name_pt,generic_name_pt,brands,categories_tags,quantity';
@@ -718,6 +817,13 @@ export async function identificarProdutoDaEtiqueta({
           display,
           normalized.categoriaSugerida
         );
+        // Persist external API hit into our own `scanned_products` catalog in background
+        saveScannedProductToCatalog({
+          barcode: cleanBarcode,
+          name: display,
+          brand: normalized.marca,
+          category: normalized.categoriaSugerida,
+        }).catch(() => {});
         await appendDiagnosticLog({
           ...baseLog,
           routeTaken: activeRoute,

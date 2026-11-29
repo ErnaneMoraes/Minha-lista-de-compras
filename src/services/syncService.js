@@ -604,7 +604,8 @@ function tagSnapshotWithOwner(snapshot, ownerDeviceId, ownerNickname = '') {
       };
     }),
     reminders: reminders.map((rem) => {
-      const resolvedOwner = rem?.ownerDeviceId || ownerDeviceId;
+      const resolvedOwner =
+        rem?.ownerDeviceId || rem?.createdByDeviceId || ownerDeviceId;
       const stampedItems = Array.isArray(rem?.items)
         ? rem.items.map((it) => ({
             ...it,
@@ -614,6 +615,10 @@ function tagSnapshotWithOwner(snapshot, ownerDeviceId, ownerNickname = '') {
       return {
         ...rem,
         ownerDeviceId: resolvedOwner,
+        createdByDeviceId: rem?.createdByDeviceId || resolvedOwner,
+        ownerNickname: rem?.ownerNickname || rem?.createdByNickname || ownerNickname || '',
+        createdByNickname:
+          rem?.createdByNickname || rem?.ownerNickname || ownerNickname || '',
         items: stampedItems,
       };
     }),
@@ -1478,8 +1483,12 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
     !webOnlineHandler
   ) {
     webOnlineHandler = () => {
-      if (syncState.isLinked && syncState.roomId && syncState.pendingPush) {
-        pushLocalSnapshotToRoom().catch(() => {});
+      if (syncState.isLinked && syncState.roomId) {
+        if (syncState.pendingPush) {
+          pushLocalSnapshotToRoom().catch(() => {});
+        } else {
+          forceSyncNow().catch(() => {});
+        }
       }
     };
     window.addEventListener('online', webOnlineHandler);
@@ -1580,8 +1589,50 @@ export async function initializeSync({ onRemoteDataApplied } = {}) {
             lastError: formatted.friendlyMessage,
             lastErrorDetail: formatted.detail,
           });
-        } else if (data) {
-          await applyRemoteRowIfNeeded(data);
+        } else if (data && data.payload) {
+          if (shouldTriggerBilateralUnlink(data.payload)) {
+            const who =
+              typeof data.payload.lastUnlinkedBy === 'string' &&
+              data.payload.lastUnlinkedBy.trim()
+                ? data.payload.lastUnlinkedBy.trim()
+                : 'Outro aparelho';
+            await resetLocalSessionState({
+              peerDisconnectedNotice: `Sincronização encerrada pelo outro dispositivo (${who}).`,
+            });
+          } else {
+            const remoteParticipants = normalizeParticipants(
+              data.payload.participants
+            );
+            const selfEntry = remoteParticipants.find(
+              (p) => p?.deviceId === deviceId
+            );
+            const needsHeartbeatRefresh =
+              !selfEntry ||
+              selfEntry.appVersion !== APP_VERSION ||
+              (nickname && selfEntry.nickname !== nickname);
+
+            const refreshedParticipants = upsertSelfParticipant(
+              remoteParticipants,
+              {
+                deviceId,
+                nickname,
+                joinedAt,
+              }
+            );
+            updateSyncState({ participants: refreshedParticipants });
+
+            await applyRemoteRowIfNeeded(data);
+
+            if (needsHeartbeatRefresh && syncState.isLinked) {
+              await pushLocalSnapshotToRoom(null, validRoomId, {
+                role: resolvedRole,
+                hostDeviceId: resolvedHostId,
+                participants: refreshedParticipants,
+                lastUnlinkedBy: null,
+                unlinkedAt: null,
+              });
+            }
+          }
         }
       } catch (err) {
         const formatted = formatSyncError(

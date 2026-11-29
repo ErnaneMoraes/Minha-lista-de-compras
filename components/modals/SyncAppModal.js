@@ -125,6 +125,7 @@ export default function SyncAppModal({ visible, onClose }) {
     radiusInput,
     borderWidth,
     syncState,
+    closeSettings,
   } = useAppSettings();
   const insets = useSafeAreaInsets();
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
@@ -143,6 +144,7 @@ export default function SyncAppModal({ visible, onClose }) {
   const [showScanner, setShowScanner] = useState(false);
   const [showUnlinkConfirm, setShowUnlinkConfirm] = useState(false);
   const [showPrivacyDetails, setShowPrivacyDetails] = useState(false);
+  const [connectionSuccessModal, setConnectionSuccessModal] = useState(null);
 
   const webVideoRef = useRef(null);
   const webCanvasRef = useRef(null);
@@ -150,6 +152,7 @@ export default function SyncAppModal({ visible, onClose }) {
   const webScanIntervalRef = useRef(null);
   const webFileInputRef = useRef(null);
   const scanLockRef = useRef(false);
+  const prevPeerIdsRef = useRef(new Set());
 
   const participants = useMemo(
     () => (Array.isArray(syncState?.participants) ? syncState.participants : []),
@@ -220,8 +223,40 @@ export default function SyncAppModal({ visible, onClose }) {
       setUnlinkedView('home');
       setFeedback(null);
       setShowUnlinkConfirm(false);
+      setConnectionSuccessModal(null);
+      prevPeerIdsRef.current = new Set();
     }
   }, [visible, syncState?.isLinked, syncState?.peerDisconnectedNotice]);
+
+  // Detect new guest joining Host's room while SyncAppModal is open
+  useEffect(() => {
+    if (!visible || !syncState?.isLinked || syncState?.role !== 'host') {
+      if (!syncState?.isLinked) {
+        prevPeerIdsRef.current = new Set();
+      }
+      return;
+    }
+    const selfId = syncState?.deviceId;
+    const currentPeers = participants.filter(
+      (p) => p?.deviceId && p.deviceId !== selfId
+    );
+    const newlyJoined = currentPeers.find(
+      (p) => !prevPeerIdsRef.current.has(p.deviceId)
+    );
+    prevPeerIdsRef.current = new Set(currentPeers.map((p) => p.deviceId));
+    if (newlyJoined) {
+      setConnectionSuccessModal({
+        role: 'host',
+        peerName: newlyJoined.nickname || 'Outro aparelho',
+      });
+    }
+  }, [
+    visible,
+    syncState?.isLinked,
+    syncState?.role,
+    syncState?.deviceId,
+    participants,
+  ]);
 
   const validateNicknameOrShowError = useCallback(() => {
     if (nicknameInput.trim().length < 2) {
@@ -263,12 +298,20 @@ export default function SyncAppModal({ visible, onClose }) {
       setLastFailedAction(null);
       clearPeerDisconnectedNotice();
       try {
-        await joinSyncRoom(parsedId, nicknameInput);
+        const joinedState = await joinSyncRoom(parsedId, nicknameInput);
         setManualCodeInput('');
         setUnlinkedView('home');
+        const hostPeer = (joinedState?.participants || []).find(
+          (p) => p?.deviceId && p.deviceId !== joinedState.deviceId
+        );
+        const hostNickname = hostPeer?.nickname || 'Outro aparelho';
         setFeedback({
           type: 'success',
           text: 'Aparelho vinculado e dados mesclados com sucesso!',
+        });
+        setConnectionSuccessModal({
+          role: 'guest',
+          peerName: hostNickname,
         });
       } catch (err) {
         console.error('[SyncAppModal] Erro ao vincular sala:', err);
@@ -1470,6 +1513,115 @@ export default function SyncAppModal({ visible, onClose }) {
         visible={showPrivacyDetails}
         onClose={() => setShowPrivacyDetails(false)}
       />
+
+      {/* Post-Connection Success Dialog (Guest & Host) */}
+      <Modal
+        visible={Boolean(connectionSuccessModal)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          setConnectionSuccessModal(null);
+          onClose?.();
+          closeSettings?.();
+        }}
+      >
+        <View style={styles.overlay}>
+          <View
+            style={[
+              styles.successDialogCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.borderColor,
+                borderRadius: radiusCard,
+              },
+            ]}
+          >
+            <View
+              style={[
+                styles.successIconCircle,
+                { backgroundColor: colors.verdeSuave },
+              ]}
+            >
+              <FontAwesome6
+                name="circle-check"
+                size={28}
+                color={colors.principal}
+              />
+            </View>
+
+            <Text
+              style={[
+                styles.successDialogTitle,
+                { color: colors.textoEscuro },
+              ]}
+            >
+              Conectado com sucesso!
+            </Text>
+
+            <Text
+              style={[
+                styles.successDialogMessage,
+                { color: colors.textMuted },
+              ]}
+            >
+              Conectado com sucesso à:{' '}
+              <Text style={{ fontWeight: '800', color: colors.textoEscuro }}>
+                {connectionSuccessModal?.peerName || 'Outro aparelho'}
+              </Text>
+            </Text>
+
+            <View style={styles.successDialogActions}>
+              {connectionSuccessModal?.role === 'host' ? (
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setConnectionSuccessModal(null)}
+                  style={[
+                    styles.successSecondaryBtn,
+                    {
+                      borderColor: colors.borderColor,
+                      borderRadius: radiusButton,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.successSecondaryBtnText,
+                      { color: colors.textoEscuro },
+                    ]}
+                  >
+                    Conectar mais dispositivos
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => {
+                  setConnectionSuccessModal(null);
+                  onClose?.();
+                  closeSettings?.();
+                }}
+                style={[
+                  styles.successPrimaryBtn,
+                  {
+                    backgroundColor: colors.principal,
+                    borderRadius: radiusButton,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.successPrimaryBtnText,
+                    { color: colors.onPrimary || '#FFFFFF' },
+                  ]}
+                >
+                  OK
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </Modal>
   );
 }
@@ -1515,6 +1667,60 @@ const styles = StyleSheet.create({
   },
   statusCard: {
     padding: 12,
+  },
+  successDialogCard: {
+    width: '100%',
+    maxWidth: 380,
+    borderWidth: 1,
+    padding: 22,
+    alignItems: 'center',
+  },
+  successIconCircle: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  successDialogTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  successDialogMessage: {
+    fontSize: 14.5,
+    lineHeight: 21,
+    textAlign: 'center',
+    marginBottom: 20,
+  },
+  successDialogActions: {
+    width: '100%',
+    gap: 10,
+  },
+  successPrimaryBtn: {
+    width: '100%',
+    minHeight: 46,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+  },
+  successPrimaryBtnText: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  successSecondaryBtn: {
+    width: '100%',
+    minHeight: 44,
+    borderWidth: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+  },
+  successSecondaryBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
   },
   statusTopRow: {
     flexDirection: 'row',

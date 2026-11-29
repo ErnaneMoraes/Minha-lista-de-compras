@@ -1,11 +1,22 @@
-export const APP_VERSION = '1.2.0';
-export const APP_BUILD_TAG = '2026.11.29-bidirectional-sync-reminders-lgpd-erase';
+export const APP_VERSION = '1.2.1';
+export const APP_BUILD_TAG = '2026.11.29-persistent-sync-success-modal-product-db';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.2.1, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.2.2, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.2.1',
+    date: '29/11/2026',
+    title: 'Sincronização Persistente, Confirmação ao Conectar e Base Própria de Produtos',
+    highlights: [
+      'A sincronização entre aparelhos agora permanece conectada mesmo após fechar o aplicativo, reiniciar o celular ou atualizar para uma nova versão, encerrando o vínculo apenas quando você tocar em "Desvincular Aparelho".',
+      'Nova tela de confirmação "Conectado com sucesso à: [Apelido]" ao parear aparelhos, com opção "OK" para voltar às listas e "Conectar mais dispositivos" para quem gerou o QR Code.',
+      'Corrigida a exibição do selo "Meu lembrete" / "Lembrete de [Apelido]" em todos os lembretes compartilhados.',
+      'Leitura de código de barras ainda mais rápida com base própria de produtos escaneados, alimentada automaticamente pelas suas leituras e confirmações.',
+    ],
+  },
   {
     version: '1.2.0',
     date: '29/11/2026',
