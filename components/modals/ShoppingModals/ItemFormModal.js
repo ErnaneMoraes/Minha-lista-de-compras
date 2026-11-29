@@ -321,9 +321,22 @@ export default function ItemFormModal({
       notes: description.trim(),
       nameInputOrigin: usedVoiceForName ? 'voice' : 'typed',
       sourceReminderId: initialItem?.sourceReminderId || null,
-      ...(initialItem?.photoFilename
+      ...(initialItem?.photoFilename ||
+      initialItem?.tagPhotoUrl ||
+      initialItem?.tagPhotoPath
         ? {
-            photoFilename: initialItem.photoFilename,
+            ...(initialItem.photoFilename
+              ? { photoFilename: initialItem.photoFilename }
+              : {}),
+            ...(initialItem.tagPhotoUrl
+              ? { tagPhotoUrl: initialItem.tagPhotoUrl }
+              : {}),
+            ...(initialItem.tagPhotoPath
+              ? { tagPhotoPath: initialItem.tagPhotoPath }
+              : {}),
+            ...(Number(initialItem.photoBytes) > 0
+              ? { photoBytes: Number(initialItem.photoBytes) }
+              : {}),
             photoCapturedAt: initialItem.photoCapturedAt || null,
           }
         : {}),
@@ -333,11 +346,7 @@ export default function ItemFormModal({
   const modalTitle =
     customTitle || (mode === 'manual' ? 'Adicionar Produto' : 'Editar Item');
   const savedPhotoUri =
-    (initialItem?.photoFilename
-      ? getTagPhotoUri(initialItem.photoFilename)
-      : null) ||
-    initialItem?.tempPhotoUri ||
-    null;
+    getTagPhotoUri(initialItem) || initialItem?.tempPhotoUri || null;
   const inputThemeStyle = {
     backgroundColor: colors.inputBackground,
     borderColor: colors.borderColor,

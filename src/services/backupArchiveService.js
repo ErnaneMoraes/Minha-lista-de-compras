@@ -28,13 +28,25 @@ export async function buildDiagnosticZipBundle() {
     loadReminderLists(),
   ]);
 
-  // Coleta todas as fotos salvas em tag_photos/ (tanto referenciadas nos itens quanto existentes no diretório)
-  const filenameSet = new Set();
+  // Coleta todas as fotos salvas (Supabase Storage ou diretório local)
+  const photoRefs = [];
+  const seenPhotoKeys = new Set();
   for (const list of lists) {
     const items = Array.isArray(list?.items) ? list.items : [];
     for (const item of items) {
-      if (item?.photoFilename) {
-        filenameSet.add(item.photoFilename);
+      if (item?.photoFilename || item?.tagPhotoUrl || item?.tagPhotoPath) {
+        const fn =
+          item.photoFilename ||
+          (item.tagPhotoPath ? item.tagPhotoPath.split('/').pop() : null);
+        const key = fn || item.tagPhotoPath;
+        if (key && !seenPhotoKeys.has(key)) {
+          seenPhotoKeys.add(key);
+          photoRefs.push({
+            photoFilename: fn,
+            tagPhotoUrl: item.tagPhotoUrl || null,
+            tagPhotoPath: item.tagPhotoPath || null,
+          });
+        }
       }
     }
   }
@@ -44,8 +56,9 @@ export async function buildDiagnosticZipBundle() {
       if (dirInfo.exists && dirInfo.isDirectory) {
         const files = await LegacyFileSystem.readDirectoryAsync(TAG_PHOTOS_DIR);
         for (const f of files) {
-          if (/^tag_.*\.jpe?g$/i.test(f)) {
-            filenameSet.add(f);
+          if (/^tag_.*\.jpe?g$/i.test(f) && !seenPhotoKeys.has(f)) {
+            seenPhotoKeys.add(f);
+            photoRefs.push({ photoFilename: f });
           }
         }
       }
@@ -54,7 +67,7 @@ export async function buildDiagnosticZipBundle() {
     }
   }
 
-  const photosMap = await exportTagPhotosAsBase64Map(Array.from(filenameSet));
+  const photosMap = await exportTagPhotosAsBase64Map(photoRefs);
   const photoEntries = Object.entries(photosMap);
 
   const diagnosticTxt = formatDiagnosticLogsAsText(logs);
@@ -101,17 +114,23 @@ export async function buildFullZipBackup() {
     loadReminderLists(),
   ]);
 
-  const photoFilenames = [];
+  const photoRefs = [];
   for (const list of lists) {
     const items = Array.isArray(list?.items) ? list.items : [];
     for (const item of items) {
-      if (item?.photoFilename) {
-        photoFilenames.push(item.photoFilename);
+      if (item?.photoFilename || item?.tagPhotoUrl || item?.tagPhotoPath) {
+        photoRefs.push({
+          photoFilename:
+            item.photoFilename ||
+            (item.tagPhotoPath ? item.tagPhotoPath.split('/').pop() : null),
+          tagPhotoUrl: item.tagPhotoUrl || null,
+          tagPhotoPath: item.tagPhotoPath || null,
+        });
       }
     }
   }
 
-  const photosMap = await exportTagPhotosAsBase64Map(photoFilenames);
+  const photosMap = await exportTagPhotosAsBase64Map(photoRefs);
   const photoEntries = Object.entries(photosMap);
 
   const backupJson = {
@@ -151,15 +170,22 @@ export async function buildFullZipBackup() {
 export async function buildPhotosOnlyZipBackup() {
   const lists = await loadLists();
   const manifestEntries = [];
-  const photoFilenames = [];
+  const photoRefs = [];
 
   for (const list of lists) {
     const items = Array.isArray(list?.items) ? list.items : [];
     for (const item of items) {
-      if (item?.photoFilename) {
-        photoFilenames.push(item.photoFilename);
+      if (item?.photoFilename || item?.tagPhotoUrl || item?.tagPhotoPath) {
+        const fn =
+          item.photoFilename ||
+          (item.tagPhotoPath ? item.tagPhotoPath.split('/').pop() : null);
+        photoRefs.push({
+          photoFilename: fn,
+          tagPhotoUrl: item.tagPhotoUrl || null,
+          tagPhotoPath: item.tagPhotoPath || null,
+        });
         manifestEntries.push({
-          photoFilename: item.photoFilename,
+          photoFilename: fn,
           photoCapturedAt: item.photoCapturedAt || list.createdAt || null,
           productName: item.name || '',
           listId: list.id,
@@ -171,7 +197,7 @@ export async function buildPhotosOnlyZipBackup() {
     }
   }
 
-  const photosMap = await exportTagPhotosAsBase64Map(photoFilenames);
+  const photosMap = await exportTagPhotosAsBase64Map(photoRefs);
   const photoEntries = Object.entries(photosMap);
 
   const manifest = {

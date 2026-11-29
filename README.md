@@ -55,11 +55,11 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
 - **Gráficos interativos em SVG:** Alternância entre **Gráfico de Barras** (evolução financeira) e **Gráfico de Pizza** (distribuição detalhada por categoria com paleta de cores dedicada).
 - **Indicadores financeiros:** Total gasto, média por compra e quantidade de compras finalizadas no período selecionado.
 
-### 5. Fotos das Etiquetas Compactadas, Retenção e Galeria
-- **Armazenamento Compactado Local:** Ao capturar uma etiqueta pela câmera/OCR (com salvamento ativado), o recorte é redimensionado (largura máx. `600px`) e salvo em JPEG leve (`compress: 0.65`, ~25–50 KB) em `tag_photos/`, guardando apenas a referência no item da lista.
-- **Visualização Rápida nos Itens:** Produtos com foto exibem um ícone discreto de imagem no card e um botão **"Ver foto da etiqueta"** no modal de edição, abrindo visualização ampliável com detalhes do produto.
-- **Política de Retenção Automática e Exclusão em Cascata:** Configurável no Onboarding inicial e em **Configurações > Fotos das Etiquetas**, com limpeza automática opcional após **30, 60, 90 ou 120 dias** e remoção automática dos arquivos `.jpg` quando o item ou a lista são excluídos.
-- **Galeria de Etiquetas (`Configurações > Fotos das Etiquetas`):** Busca por nome do produto/lista, filtros por período (**Todas**, **Hoje**, **Últimos 7 dias**, **Últimos 30 dias**, **Selecionar mês**), visualização em tela cheia, seleção múltipla e exclusão em lote ou total com confirmação obrigatória (`ConfirmModal`).
+### 5. Fotos das Etiquetas Compactadas (Supabase Storage), Retenção e Galeria
+- **Armazenamento Unificado (Android + Web):** Ao capturar uma etiqueta pela câmera/OCR (com salvamento ativado), o recorte é compactado (largura máx. `800px`, JPEG `0.75`) e enviado ao bucket público **`etiquetas`** no **Supabase Storage** (com fallback local caso esteja offline ou sem variáveis configuradas), gravando a URL pública (`tagPhotoUrl`) e o caminho (`tagPhotoPath`) no item.
+- **Visualização Rápida nos Itens (Android e Web):** Produtos com foto exibem o ícone discreto de imagem ao lado do controle de quantidade e o botão **"Ver foto da etiqueta"** no modal de edição, abrindo visualização ampliável e opção de exclusão tanto no celular quanto no navegador.
+- **Política de Retenção Automática e Exclusão em Cascata:** Configurável no Onboarding inicial e em **Configurações > Câmera e Fotos das Etiquetas**, com limpeza automática opcional após **30, 60, 90 ou 120 dias** e remoção sincronizada no Supabase Storage e no aparelho ao excluir um item ou lista.
+- **Galeria de Etiquetas Unificada (`Configurações > Câmera e Fotos das Etiquetas`):** Funciona integralmente no **Android** e na **Web**, com busca por produto/lista, filtros por período (**Período total**, **Mês atual**, **Últimos 3/6/12 meses**, **Selecionar mês**), visualização em tela cheia e exclusão individual ou em lote sincronizada com o bucket `etiquetas`.
 
 ### 6. Backup Compactado (`.zip` / `.json`), Exclusão Granular e Integração Android
 - **4 Modos de Exportação:**
@@ -76,7 +76,7 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
   - **Material You Escuro** — contraparte escura tonal (`#111318` / `#1D2026`), destaque suave (`#A8C7FA`) e texto de alto contraste (`#E2E2E9`)
   - **Matrix Neon** — tema escuro de alto contraste verde fósforo com geometria reta/tech
 - **Onboarding Compacto e Revisitável:** Tela inicial de boas-vindas com cabeçalho enxuto, 4 guias práticos diretos ao ponto e bloco unificado de **Câmera e Fotos das Etiquetas** (salvamento das fotos, som da câmera e retenção automática sincronizados diretamente com `Configurações`, persistido em `@mlc_offline:onboarding_completed`), podendo ser revista a qualquer momento pelo botão **"Rever Tela de Boas-Vindas (Onboarding)"** em **Configurações > Ajuda**.
-- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.0.11`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade 100% offline e link do repositório oficial (`Sobre`).
+- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações**, oferecendo guia passo a passo (`Ajuda`) e informações de versão semântica (`v1.0.13`), **Histórico de Atualizações** centralizado (`src/constants/appVersion.js`), privacidade 100% offline para listas/lembretes e link do repositório oficial (`Sobre`).
 - **Resiliência, Privacidade (LGPD) e Telemetria Local:** Proteção global com `<ErrorBoundary>`, logs técnicos locais anônimos em conformidade com a LGPD (com versão/build, registro de falhas e telemetria comparando preenchimento automático vs. editado manualmente, sem coleta de dados pessoais), otimização com `React.memo` e confirmações seguras via `ConfirmModal`.
 
 ---
@@ -168,9 +168,11 @@ Minha lista de compras/
     ├── services/
     │   ├── backupArchiveService.js           # Exportação e importação de backups compactados (.zip e .json)
     │   ├── labelParser.js                    # Extração de preço(s), nome, unidade e EAN da etiqueta
-    │   ├── productLookupService.js           # Enriquecimento híbrido Open Food Facts v2 + cache LRU
+    │   ├── productLookupService.js           # Enriquecimento híbrido Open Food Facts + Open Products Facts + cache LRU
+    │   ├── supabaseClient.js                 # Cliente Supabase condicional para armazenamento das etiquetas
     │   ├── tagPreprocess.js                  # Pré-processamento de imagem da etiqueta
-    │   ├── tagPhotoStorage.js                # Compactação, retenção, estatísticas e backup de fotos
+    │   ├── tagPhotoService.js                # Alias unificado para operações com fotos de etiquetas
+    │   ├── tagPhotoStorage.js                # Compressão (Android/Web), Supabase Storage (`etiquetas`) e fallback local
     │   ├── labelOcr.native.js                # OCR para Android/iOS
     │   └── labelOcr.web.js                   # OCR para Web
     ├── storage/
@@ -242,7 +244,15 @@ O script `scripts/deploy-gh-pages.js`:
 3. Cria `dist/.nojekyll`, copia `dist/index.html` para `dist/404.html` e prepara as fontes de ícones em `dist/fonts/`.
 4. Publica na branch `gh-pages` via `gh-pages` e exibe a URL publicada: `https://ernanemoraes.github.io/Minha-lista-de-compras/`.
 
-> **Ativação no GitHub e Deploy Automático:** Acesse **Settings > Pages** no repositório do GitHub, selecione **Deploy from a branch** e escolha a branch `gh-pages` (`/ (root)`). Além disso, o workflow `.github/workflows/deploy-pages.yml` executa o build e a publicação automaticamente a cada `push` na branch `main`.
+> **Ativação no GitHub e Deploy Automático:** Acesse **Settings > Pages** no repositório do GitHub, selecione **Deploy from a branch** e escolha a branch `gh-pages` (`/ (root)`). Em **Settings > Secrets and variables > Actions**, adicione os segredos `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY` apontando para o seu projeto Supabase com o bucket **`etiquetas`** configurado para leitura/gravação das fotos das etiquetas. Além disso, o workflow `.github/workflows/deploy-pages.yml` executa o build e a publicação automaticamente a cada `push` na branch `main`.
+
+### Configuração do Bucket `etiquetas` no Supabase e Variáveis Locais (`.env`)
+1. No painel do Supabase (**Storage**), crie o bucket público **`etiquetas`** com políticas de `INSERT`, `SELECT` e `DELETE` para a chave anônima (`anon`) dentro de `tags/*`.
+2. Copie o arquivo de exemplo para criar seu `.env` local (já listado no `.gitignore` para nunca vazar chaves no Git):
+```bash
+cp .env.example .env
+```
+3. Preencha no `.env` os valores do seu projeto Supabase (`EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY`). Caso o `.env` não esteja preenchido, o app continua operando normalmente usando o armazenamento local de fallback.
 
 ---
 
@@ -261,7 +271,7 @@ npm run build:apk
 Ao final do processo, o arquivo estará pronto em:
 
 ```text
-builds/minha-lista-compras-v1.0.11.apk
+builds/minha-lista-compras-v1.0.13.apk
 ```
 
 > **Dica:** A pasta `builds/` e arquivos `*.apk` estão listados no `.gitignore` para evitar o versionamento acidental de binários no repositório.

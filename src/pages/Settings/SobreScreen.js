@@ -170,7 +170,7 @@ export default function SobreScreen() {
                 >
                   {release.title}
                 </Text>
-                {release.highlights.map((bullet) => (
+                {(release.highlights || release.notes || []).map((bullet) => (
                   <View key={bullet} style={styles.changelogBulletRow}>
                     <View
                       style={[

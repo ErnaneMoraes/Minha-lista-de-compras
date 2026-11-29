@@ -26,6 +26,9 @@ jobs:
         run: npm ci
 
       - name: Exportar build Web estático para GitHub Pages
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
         run: node scripts/deploy-gh-pages.js --build-only
 
       - name: Publicar na branch gh-pages

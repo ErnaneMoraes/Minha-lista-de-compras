@@ -29,6 +29,8 @@ import {
 import {
   getTagPhotoUri,
   getTagPhotosStorageStats,
+  listSupabaseTagPhotos,
+  formatBytesBR,
 } from '../../services/tagPhotoStorage';
 
 // Exact same period filters as RelatorioScreen (Resumo de Gastos)
@@ -71,7 +73,7 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
   const [isMonthPickerVisible, setIsMonthPickerVisible] = useState(false);
 
   const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedFilenames, setSelectedFilenames] = useState([]);
+  const [selectedKeys, setSelectedKeys] = useState([]);
 
   const [previewEntry, setPreviewEntry] = useState(null);
   const [singleDeleteTarget, setSingleDeleteTarget] = useState(null);
@@ -79,18 +81,32 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
 
   const fetchGallery = useCallback(async () => {
     try {
-      const lists = await loadLists();
+      const [lists, remotePhotos] = await Promise.all([
+        loadLists(),
+        listSupabaseTagPhotos().catch(() => []),
+      ]);
+
       const entries = [];
+      const seenPaths = new Set();
+      const seenFilenames = new Set();
+
       for (const list of lists) {
         const items = Array.isArray(list?.items) ? list.items : [];
         for (const item of items) {
-          if (!item?.photoFilename) continue;
-          const uri = getTagPhotoUri(item.photoFilename);
+          const uri = getTagPhotoUri(item);
           if (!uri) continue;
+          const photoKey =
+            item.tagPhotoPath || item.photoFilename || item.tagPhotoUrl || uri;
+          if (item.tagPhotoPath) seenPaths.add(item.tagPhotoPath);
+          if (item.photoFilename) seenFilenames.add(item.photoFilename);
           const capturedAt = item.photoCapturedAt || list.createdAt || null;
           entries.push({
-            id: `${list.id}-${item.id}-${item.photoFilename}`,
-            photoFilename: item.photoFilename,
+            id: `${list.id}-${item.id}-${photoKey}`,
+            photoKey,
+            photoFilename: item.photoFilename || null,
+            tagPhotoPath: item.tagPhotoPath || null,
+            tagPhotoUrl: item.tagPhotoUrl || null,
+            photoBytes: Number(item.photoBytes) || 0,
             uri,
             productName: item.name || 'Produto',
             listName: list.name || 'Lista de Compras',
@@ -107,10 +123,44 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
           });
         }
       }
+
+      // Inclui objetos do bucket "etiquetas" no Supabase Storage que ainda não estejam nas listas locais
+      let remoteOnlyBytes = 0;
+      for (const rp of remotePhotos) {
+        if (
+          (rp.tagPhotoPath && seenPaths.has(rp.tagPhotoPath)) ||
+          (rp.photoFilename && seenFilenames.has(rp.photoFilename))
+        ) {
+          continue;
+        }
+        const capturedAt = rp.updatedAt || null;
+        const sizeBytes = Number(rp.sizeBytes) || 0;
+        remoteOnlyBytes += sizeBytes;
+        entries.push({
+          id: `supabase-${rp.tagPhotoPath}`,
+          photoKey: rp.tagPhotoPath,
+          photoFilename: rp.photoFilename || null,
+          tagPhotoPath: rp.tagPhotoPath,
+          tagPhotoUrl: rp.uri,
+          photoBytes: sizeBytes,
+          uri: rp.uri,
+          productName: 'Etiqueta salva na nuvem',
+          listName: 'Supabase Storage',
+          price: 0,
+          capturedAt,
+          timestamp: capturedAt ? new Date(capturedAt).getTime() || 0 : 0,
+        });
+      }
+
       entries.sort((a, b) => b.timestamp - a.timestamp);
       setPhotoEntries(entries);
       const stats = await getTagPhotosStorageStats(lists);
-      setStorageStats(stats);
+      const totalBytes = (Number(stats.totalBytes) || 0) + remoteOnlyBytes;
+      setStorageStats({
+        count: entries.length,
+        totalBytes,
+        formattedSize: formatBytesBR(totalBytes),
+      });
     } catch (err) {
       console.error('Erro ao carregar galeria de etiquetas:', err);
     } finally {
@@ -203,39 +253,45 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
     setIsMonthPickerVisible(false);
   };
 
-  const toggleSelectFilename = useCallback((filename) => {
-    setSelectedFilenames((prev) =>
-      prev.includes(filename)
-        ? prev.filter((f) => f !== filename)
-        : [...prev, filename]
+  const toggleSelectKey = useCallback((photoKey) => {
+    setSelectedKeys((prev) =>
+      prev.includes(photoKey)
+        ? prev.filter((k) => k !== photoKey)
+        : [...prev, photoKey]
     );
   }, []);
 
-  const handleEnterSelection = useCallback((initialFilename) => {
+  const handleEnterSelection = useCallback((initialKey) => {
     setSelectionMode(true);
-    setSelectedFilenames(initialFilename ? [initialFilename] : []);
+    setSelectedKeys(initialKey ? [initialKey] : []);
   }, []);
 
   const handleExitSelection = () => {
     setSelectionMode(false);
-    setSelectedFilenames([]);
+    setSelectedKeys([]);
   };
 
   const handleSelectAllFiltered = () => {
-    const visibleFilenames = filteredEntries.map((e) => e.photoFilename);
+    const visibleKeys = filteredEntries.map((e) => e.photoKey);
     const allSelected =
-      visibleFilenames.length > 0 &&
-      visibleFilenames.every((f) => selectedFilenames.includes(f));
+      visibleKeys.length > 0 &&
+      visibleKeys.every((k) => selectedKeys.includes(k));
     if (allSelected) {
-      setSelectedFilenames([]);
+      setSelectedKeys([]);
     } else {
-      setSelectedFilenames(Array.from(new Set(visibleFilenames)));
+      setSelectedKeys(Array.from(new Set(visibleKeys)));
     }
   };
 
   const handleConfirmSingleDelete = async () => {
     if (!singleDeleteTarget) return;
-    await removeTagPhotosFromItems([singleDeleteTarget.photoFilename]);
+    await removeTagPhotosFromItems([
+      {
+        photoFilename: singleDeleteTarget.photoFilename,
+        tagPhotoPath: singleDeleteTarget.tagPhotoPath,
+        tagPhotoUrl: singleDeleteTarget.tagPhotoUrl,
+      },
+    ]);
     setSingleDeleteTarget(null);
     setPreviewEntry(null);
     notifyDataRestored();
@@ -243,27 +299,37 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
   };
 
   const handleConfirmBatchDelete = async () => {
-    if (selectedFilenames.length === 0) return;
-    await removeTagPhotosFromItems(selectedFilenames);
+    if (selectedKeys.length === 0) return;
+    const selectedSet = new Set(selectedKeys);
+    const targets = photoEntries
+      .filter((e) => selectedSet.has(e.photoKey))
+      .map((e) => ({
+        photoFilename: e.photoFilename,
+        tagPhotoPath: e.tagPhotoPath,
+        tagPhotoUrl: e.tagPhotoUrl,
+      }));
+    await removeTagPhotosFromItems(
+      targets.length > 0 ? targets : selectedKeys
+    );
     setShowBatchDeleteConfirm(false);
     setSelectionMode(false);
-    setSelectedFilenames([]);
+    setSelectedKeys([]);
     notifyDataRestored();
     await fetchGallery();
   };
 
   const renderPhotoCard = useCallback(
     ({ item }) => {
-      const isSelected = selectedFilenames.includes(item.photoFilename);
+      const isSelected = selectedKeys.includes(item.photoKey);
       return (
         <TouchableOpacity
           activeOpacity={0.85}
           onLongPress={() => {
-            if (!selectionMode) handleEnterSelection(item.photoFilename);
+            if (!selectionMode) handleEnterSelection(item.photoKey);
           }}
           onPress={() => {
             if (selectionMode) {
-              toggleSelectFilename(item.photoFilename);
+              toggleSelectKey(item.photoKey);
             } else {
               setPreviewEntry(item);
             }
@@ -329,28 +395,28 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
       );
     },
     [
-      selectedFilenames,
+      selectedKeys,
       selectionMode,
       colors,
       borderWidth,
       radiusCard,
       handleEnterSelection,
-      toggleSelectFilename,
+      toggleSelectKey,
     ]
   );
 
   const renderPhotoRow = useCallback(
     ({ item }) => {
-      const isSelected = selectedFilenames.includes(item.photoFilename);
+      const isSelected = selectedKeys.includes(item.photoKey);
       return (
         <TouchableOpacity
           activeOpacity={0.85}
           onLongPress={() => {
-            if (!selectionMode) handleEnterSelection(item.photoFilename);
+            if (!selectionMode) handleEnterSelection(item.photoKey);
           }}
           onPress={() => {
             if (selectionMode) {
-              toggleSelectFilename(item.photoFilename);
+              toggleSelectKey(item.photoKey);
             } else {
               setPreviewEntry(item);
             }
@@ -426,14 +492,14 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
       );
     },
     [
-      selectedFilenames,
+      selectedKeys,
       selectionMode,
       colors,
       borderWidth,
       radiusCard,
       radiusButton,
       handleEnterSelection,
-      toggleSelectFilename,
+      toggleSelectKey,
     ]
   );
 
@@ -453,7 +519,7 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
 
   const allFilteredSelected =
     filteredEntries.length > 0 &&
-    filteredEntries.every((e) => selectedFilenames.includes(e.photoFilename));
+    filteredEntries.every((e) => selectedKeys.includes(e.photoKey));
 
   const activePeriodLabel =
     periodFilter === 'custom_month' && selectedMonthObj
@@ -828,18 +894,14 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
               />
             </View>
             <Text style={[styles.emptyTitle, { color: colors.textoEscuro }]}>
-              {Platform.OS === 'web'
-                ? 'Galeria indisponível na versão Web'
-                : photoEntries.length === 0
-                  ? 'Nenhuma foto de etiqueta salva'
-                  : 'Nenhuma foto encontrada'}
+              {photoEntries.length === 0
+                ? 'Nenhuma foto de etiqueta salva'
+                : 'Nenhuma foto encontrada'}
             </Text>
             <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-              {Platform.OS === 'web'
-                ? 'O armazenamento local de fotos das etiquetas é desativado na versão Web de testes. No aplicativo Android, as fotos capturadas ficam organizadas aqui.'
-                : photoEntries.length === 0
-                  ? 'Quando você fotografar etiquetas de preço com o salvamento ativado, elas aparecerão organizadas aqui.'
-                  : 'Tente limpar a busca ou escolher outro período nos filtros.'}
+              {photoEntries.length === 0
+                ? 'Quando você fotografar etiquetas de preço com o salvamento ativado, elas aparecerão organizadas aqui.'
+                : 'Tente limpar a busca ou escolher outro período nos filtros.'}
             </Text>
           </View>
         ) : (
@@ -872,13 +934,13 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
         >
           <View style={globalStyles.contentContainer}>
             <TouchableOpacity
-              disabled={selectedFilenames.length === 0}
+              disabled={selectedKeys.length === 0}
               onPress={() => setShowBatchDeleteConfirm(true)}
               style={[
                 styles.batchDeleteBtn,
                 {
                   backgroundColor:
-                    selectedFilenames.length > 0
+                    selectedKeys.length > 0
                       ? colors.logoutRed
                       : colors.disabledBackground,
                   borderRadius: radiusButton,
@@ -896,7 +958,7 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
                   { color: colors.textoPrincipal },
                 ]}
               >
-                Excluir Selecionadas ({selectedFilenames.length})
+                Excluir Selecionadas ({selectedKeys.length})
               </Text>
             </TouchableOpacity>
           </View>
@@ -1028,8 +1090,8 @@ export default function GaleriaEtiquetasScreen({ navigation }) {
       <ConfirmModal
         visible={showBatchDeleteConfirm}
         title="Excluir Fotos Selecionadas"
-        message={`Deseja excluir permanentemente ${selectedFilenames.length} ${
-          selectedFilenames.length === 1
+        message={`Deseja excluir permanentemente ${selectedKeys.length} ${
+          selectedKeys.length === 1
             ? 'foto selecionada'
             : 'fotos selecionadas'
         }? Os produtos continuarão salvos nas suas listas.`}

@@ -81,7 +81,7 @@ const ShoppingListItemRow = React.memo(function ShoppingListItemRow({
   const subtotal = Math.round(qty * unitPrice * 100) / 100;
   const desc = item.description ?? item.notes ?? '';
   const catName = normalizeCategoryName(item.category);
-  const hasSavedPhoto = Boolean(item.photoFilename && getTagPhotoUri(item.photoFilename));
+  const hasSavedPhoto = Boolean(getTagPhotoUri(item));
 
   return (
     <View
@@ -477,12 +477,22 @@ export default function ListaDetalhesScreen({ route, navigation }) {
           setOcrProgress(prog);
         }
       }),
-      saveTagPhotos ? saveCompressedTagPhoto(uri) : Promise.resolve(null),
+      saveTagPhotos
+        ? saveCompressedTagPhoto(uri, { listId: list?.id || listId })
+        : Promise.resolve(null),
     ]);
 
+    const savedPhotoRef =
+      savedPhoto &&
+      (savedPhoto.tagPhotoPath ||
+        savedPhoto.photoFilename ||
+        savedPhoto.tagPhotoUrl)
+        ? savedPhoto
+        : null;
+
     if (ocrCancelledRef.current) {
-      if (savedPhoto?.photoFilename) {
-        deleteTagPhotoFile(savedPhoto.photoFilename).catch(() => {});
+      if (savedPhotoRef) {
+        deleteTagPhotoFile(savedPhotoRef).catch(() => {});
       }
       return;
     }
@@ -541,8 +551,9 @@ export default function ListaDetalhesScreen({ route, navigation }) {
 
     // Immediately clean up temporary cropped OCR cache file if permanent compressed photo was saved
     if (
-      savedPhoto?.photoFilename &&
+      savedPhotoRef &&
       uri &&
+      Platform.OS !== 'web' &&
       LegacyFileSystem.cacheDirectory &&
       uri.startsWith(LegacyFileSystem.cacheDirectory)
     ) {
@@ -550,13 +561,18 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     }
 
     if (ocrCancelledRef.current) {
-      if (savedPhoto?.photoFilename) {
-        deleteTagPhotoFile(savedPhoto.photoFilename).catch(() => {});
+      if (savedPhotoRef) {
+        deleteTagPhotoFile(savedPhotoRef).catch(() => {});
       }
       return;
     }
 
-    pendingDraftPhotoRef.current = savedPhoto?.photoFilename || null;
+    pendingDraftPhotoRef.current = savedPhotoRef
+      ? {
+          photoFilename: savedPhotoRef.photoFilename || null,
+          tagPhotoPath: savedPhotoRef.tagPhotoPath || null,
+        }
+      : null;
 
     setIsOcrRunning(false);
     setOcrStatusMessage('');
@@ -566,10 +582,21 @@ export default function ListaDetalhesScreen({ route, navigation }) {
       ? extracted.detectedPrices.filter((p) => Number(p) > 0)
       : [];
 
-    const photoFields = savedPhoto?.photoFilename
+    const photoFields = savedPhotoRef
       ? {
-          photoFilename: savedPhoto.photoFilename,
-          photoCapturedAt: savedPhoto.photoCapturedAt,
+          ...(savedPhotoRef.photoFilename
+            ? { photoFilename: savedPhotoRef.photoFilename }
+            : {}),
+          ...(savedPhotoRef.tagPhotoUrl
+            ? { tagPhotoUrl: savedPhotoRef.tagPhotoUrl }
+            : {}),
+          ...(savedPhotoRef.tagPhotoPath
+            ? { tagPhotoPath: savedPhotoRef.tagPhotoPath }
+            : {}),
+          ...(Number(savedPhotoRef.photoBytes) > 0
+            ? { photoBytes: Number(savedPhotoRef.photoBytes) }
+            : {}),
+          photoCapturedAt: savedPhotoRef.photoCapturedAt,
           lookupOrigin: enrichedOrigin,
         }
       : {
@@ -727,6 +754,12 @@ export default function ListaDetalhesScreen({ route, navigation }) {
           itemData.sourceReminderId || editingItem?.sourceReminderId || null,
         photoFilename:
           itemData.photoFilename || editingItem?.photoFilename || null,
+        tagPhotoUrl:
+          itemData.tagPhotoUrl || editingItem?.tagPhotoUrl || null,
+        tagPhotoPath:
+          itemData.tagPhotoPath || editingItem?.tagPhotoPath || null,
+        photoBytes:
+          itemData.photoBytes || editingItem?.photoBytes || null,
         photoCapturedAt:
           itemData.photoCapturedAt || editingItem?.photoCapturedAt || null,
       });
@@ -843,7 +876,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
   }, []);
 
   const handlePreviewPhoto = useCallback((item) => {
-    if (item?.photoFilename && getTagPhotoUri(item.photoFilename)) {
+    if (getTagPhotoUri(item)) {
       setPreviewPhotoItem(item);
     }
   }, []);
@@ -1336,11 +1369,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
 
       <TagPhotoPreviewModal
         visible={Boolean(previewPhotoItem)}
-        photoUri={
-          previewPhotoItem?.photoFilename
-            ? getTagPhotoUri(previewPhotoItem.photoFilename)
-            : null
-        }
+        photoUri={getTagPhotoUri(previewPhotoItem)}
         productName={previewPhotoItem?.name}
         listName={list.name}
         price={

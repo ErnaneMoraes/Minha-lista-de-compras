@@ -131,7 +131,7 @@ export default function TagPhotoPreviewModal({
                 <Text
                   style={[styles.missingText, { color: colors.textMuted }]}
                 >
-                  Imagem não encontrada no aparelho.
+                  Imagem não encontrada.
                 </Text>
               </View>
             )}

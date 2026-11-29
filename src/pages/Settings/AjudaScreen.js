@@ -118,8 +118,8 @@ const HELP_SECTIONS = [
     title: '5. Fotos das Etiquetas e Galeria',
     steps: [
       {
-        label: 'Salvamento compactado e economia de memória:',
-        text: 'Quando ativado, cada etiqueta fotografada é salva localmente em JPEG leve (~25 a 50 KB), o cache de produtos mantém apenas os últimos 300 itens de forma ultracompacta (< 25 KB) e as imagens temporárias de recorte são limpas automaticamente após cada leitura.',
+        label: 'Salvamento compactado e sincronizado (Android e Web):',
+        text: 'Quando ativado, cada etiqueta fotografada é compactada em JPEG leve (~800px, qualidade 0.75) e salva no Supabase Storage (com fallback local caso esteja sem internet), funcionando tanto no aplicativo Android quanto na versão Web.',
       },
       {
         label: 'Ver foto direto no item:',

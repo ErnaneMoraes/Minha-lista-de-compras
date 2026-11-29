@@ -488,8 +488,11 @@ export async function deleteList(listId) {
   const lists = await loadLists();
   const target = lists.find((list) => list.id === listId);
   const photosToDelete = (Array.isArray(target?.items) ? target.items : [])
-    .map((it) => it?.photoFilename)
-    .filter(Boolean);
+    .filter((it) => it?.photoFilename || it?.tagPhotoPath)
+    .map((it) => ({
+      photoFilename: it.photoFilename || null,
+      tagPhotoPath: it.tagPhotoPath || null,
+    }));
 
   const updated = lists.filter((list) => list.id !== listId);
   await saveLists(updated);
@@ -517,7 +520,12 @@ export async function deleteMultipleLists(listIds) {
   for (const list of lists) {
     if (idSet.has(list.id) && Array.isArray(list.items)) {
       for (const it of list.items) {
-        if (it?.photoFilename) photosToDelete.push(it.photoFilename);
+        if (it?.photoFilename || it?.tagPhotoPath) {
+          photosToDelete.push({
+            photoFilename: it.photoFilename || null,
+            tagPhotoPath: it.tagPhotoPath || null,
+          });
+        }
       }
     }
   }
@@ -550,6 +558,10 @@ export async function addItemToList(listId, itemData) {
 
   await learnCategoryAssociation(trimmedName, normalizedCat);
 
+  const hasPhotoFields = Boolean(
+    itemData?.photoFilename || itemData?.tagPhotoUrl || itemData?.tagPhotoPath
+  );
+
   const newItem = {
     id: generateId(),
     name: trimmedName,
@@ -559,9 +571,20 @@ export async function addItemToList(listId, itemData) {
     price: parseDecimal(itemData?.price),
     description: desc,
     checked: Boolean(itemData?.checked),
-    ...(itemData?.photoFilename
+    ...(hasPhotoFields
       ? {
-          photoFilename: itemData.photoFilename,
+          ...(itemData.photoFilename
+            ? { photoFilename: itemData.photoFilename }
+            : {}),
+          ...(itemData.tagPhotoUrl
+            ? { tagPhotoUrl: itemData.tagPhotoUrl }
+            : {}),
+          ...(itemData.tagPhotoPath
+            ? { tagPhotoPath: itemData.tagPhotoPath }
+            : {}),
+          ...(Number(itemData.photoBytes) > 0
+            ? { photoBytes: Number(itemData.photoBytes) }
+            : {}),
           photoCapturedAt: itemData.photoCapturedAt || new Date().toISOString(),
         }
       : {}),
@@ -617,10 +640,25 @@ export async function updateItemInList(listId, itemId, updates) {
           updates.photoFilename !== undefined
             ? updates.photoFilename
             : item.photoFilename;
+        const nextTagPhotoUrl =
+          updates.tagPhotoUrl !== undefined
+            ? updates.tagPhotoUrl
+            : item.tagPhotoUrl;
+        const nextTagPhotoPath =
+          updates.tagPhotoPath !== undefined
+            ? updates.tagPhotoPath
+            : item.tagPhotoPath;
+        const nextPhotoBytes =
+          updates.photoBytes !== undefined
+            ? updates.photoBytes
+            : item.photoBytes;
         const nextPhotoCapturedAt =
           updates.photoCapturedAt !== undefined
             ? updates.photoCapturedAt
             : item.photoCapturedAt;
+        const hasAnyPhoto = Boolean(
+          nextPhotoFilename || nextTagPhotoUrl || nextTagPhotoPath
+        );
 
         return {
           id: item.id,
@@ -634,9 +672,16 @@ export async function updateItemInList(listId, itemId, updates) {
           price: updates.price !== undefined ? parseDecimal(updates.price) : item.price,
           description: nextDesc,
           checked: updates.checked !== undefined ? Boolean(updates.checked) : item.checked,
-          ...(nextPhotoFilename
+          ...(hasAnyPhoto
             ? {
-                photoFilename: nextPhotoFilename,
+                ...(nextPhotoFilename
+                  ? { photoFilename: nextPhotoFilename }
+                  : {}),
+                ...(nextTagPhotoUrl ? { tagPhotoUrl: nextTagPhotoUrl } : {}),
+                ...(nextTagPhotoPath ? { tagPhotoPath: nextTagPhotoPath } : {}),
+                ...(Number(nextPhotoBytes) > 0
+                  ? { photoBytes: Number(nextPhotoBytes) }
+                  : {}),
                 photoCapturedAt: nextPhotoCapturedAt || null,
               }
             : {}),
@@ -679,8 +724,11 @@ export async function deleteItemFromList(listId, itemId) {
   const updated = lists.map((list) => {
     if (list.id !== listId) return list;
     const targetItem = (list.items || []).find((item) => item.id === itemId);
-    if (targetItem?.photoFilename) {
-      photoToDelete = targetItem.photoFilename;
+    if (targetItem?.photoFilename || targetItem?.tagPhotoPath) {
+      photoToDelete = {
+        photoFilename: targetItem.photoFilename || null,
+        tagPhotoPath: targetItem.tagPhotoPath || null,
+      };
     }
     return {
       ...list,
@@ -694,22 +742,50 @@ export async function deleteItemFromList(listId, itemId) {
   return updated.find((list) => list.id === listId) || null;
 }
 
-export async function removeTagPhotosFromItems(photoFilenames) {
-  const targetSet = new Set(
-    Array.isArray(photoFilenames) ? photoFilenames.filter(Boolean) : []
-  );
-  if (targetSet.size === 0) return { removedCount: 0 };
+export async function removeTagPhotosFromItems(photoTargets) {
+  const targetList = Array.isArray(photoTargets)
+    ? photoTargets.filter(Boolean)
+    : [];
+  if (targetList.length === 0) return { removedCount: 0 };
+
+  const targetKeys = new Set();
+  for (const t of targetList) {
+    if (typeof t === 'string') {
+      targetKeys.add(t);
+    } else if (typeof t === 'object') {
+      if (t.tagPhotoPath) targetKeys.add(t.tagPhotoPath);
+      if (t.photoFilename) targetKeys.add(t.photoFilename);
+      if (t.tagPhotoUrl) targetKeys.add(t.tagPhotoUrl);
+    }
+  }
 
   const lists = await loadLists();
   let removedCount = 0;
+  const refsToDelete = [...targetList];
+
   const updated = lists.map((list) => {
     const items = Array.isArray(list.items) ? list.items : [];
     let changed = false;
     const nextItems = items.map((item) => {
-      if (item?.photoFilename && targetSet.has(item.photoFilename)) {
+      const matches =
+        (item?.tagPhotoPath && targetKeys.has(item.tagPhotoPath)) ||
+        (item?.photoFilename && targetKeys.has(item.photoFilename)) ||
+        (item?.tagPhotoUrl && targetKeys.has(item.tagPhotoUrl));
+      if (matches) {
         changed = true;
         removedCount += 1;
-        const { photoFilename, photoCapturedAt, ...rest } = item;
+        refsToDelete.push({
+          photoFilename: item.photoFilename || null,
+          tagPhotoPath: item.tagPhotoPath || null,
+        });
+        const {
+          photoFilename,
+          tagPhotoUrl,
+          tagPhotoPath,
+          photoCapturedAt,
+          photoBytes,
+          ...rest
+        } = item;
         return rest;
       }
       return item;
@@ -718,21 +794,34 @@ export async function removeTagPhotosFromItems(photoFilenames) {
   });
 
   await saveLists(updated);
-  await deleteMultipleTagPhotoFiles(Array.from(targetSet));
+  await deleteMultipleTagPhotoFiles(refsToDelete);
   return { removedCount };
 }
 
 export async function removeAllTagPhotos() {
   const lists = await loadLists();
   let removedCount = 0;
+  const refsToDelete = [];
+
   const updated = lists.map((list) => {
     const items = Array.isArray(list.items) ? list.items : [];
     let changed = false;
     const nextItems = items.map((item) => {
-      if (item?.photoFilename) {
+      if (item?.photoFilename || item?.tagPhotoUrl || item?.tagPhotoPath) {
         removedCount += 1;
         changed = true;
-        const { photoFilename, photoCapturedAt, ...rest } = item;
+        refsToDelete.push({
+          photoFilename: item.photoFilename || null,
+          tagPhotoPath: item.tagPhotoPath || null,
+        });
+        const {
+          photoFilename,
+          tagPhotoUrl,
+          tagPhotoPath,
+          photoCapturedAt,
+          photoBytes,
+          ...rest
+        } = item;
         return rest;
       }
       return item;
@@ -740,7 +829,7 @@ export async function removeAllTagPhotos() {
     return changed ? { ...list, items: nextItems } : list;
   });
 
-  await Promise.all([saveLists(updated), deleteAllTagPhotos()]);
+  await Promise.all([saveLists(updated), deleteAllTagPhotos(refsToDelete)]);
   return { removedCount };
 }
 
@@ -1100,17 +1189,23 @@ export async function exportBackupPayload(exportType = 'all') {
 
     // Embed compressed tag photos only in full backup ('all')
     if (safeType === 'all') {
-      const photoFilenames = [];
+      const photoRefs = [];
       for (const list of lists) {
         const items = Array.isArray(list?.items) ? list.items : [];
         for (const item of items) {
-          if (item?.photoFilename) {
-            photoFilenames.push(item.photoFilename);
+          if (item?.photoFilename || item?.tagPhotoUrl || item?.tagPhotoPath) {
+            photoRefs.push({
+              photoFilename:
+                item.photoFilename ||
+                (item.tagPhotoPath ? item.tagPhotoPath.split('/').pop() : null),
+              tagPhotoUrl: item.tagPhotoUrl || null,
+              tagPhotoPath: item.tagPhotoPath || null,
+            });
           }
         }
       }
-      if (photoFilenames.length > 0) {
-        const photosMap = await exportTagPhotosAsBase64Map(photoFilenames);
+      if (photoRefs.length > 0) {
+        const photosMap = await exportTagPhotosAsBase64Map(photoRefs);
         if (Object.keys(photosMap).length > 0) {
           data.photos = photosMap;
         }
