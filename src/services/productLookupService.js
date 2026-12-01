@@ -712,16 +712,20 @@ export async function identificarProdutoDaEtiqueta({
         );
         const durationMs = Date.now() - startedAtMs;
 
-        // Increment scan_count in background
-        supabase
-          .from(SUPABASE_SCANNED_PRODUCTS_TABLE)
-          .update({
-            scan_count: (Number(dbProduct.scan_count) || 0) + 1,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('barcode', cleanBarcode)
-          .then(() => {})
-          .catch(() => {});
+        // Increment scan_count in background using async/await try/catch (PostgrestFilterBuilder has no .catch())
+        (async () => {
+          try {
+            await supabase
+              .from(SUPABASE_SCANNED_PRODUCTS_TABLE)
+              .update({
+                scan_count: (Number(dbProduct.scan_count) || 0) + 1,
+                updated_at: new Date().toISOString(),
+              })
+              .eq('barcode', cleanBarcode);
+          } catch {
+            // ignore background counter errors
+          }
+        })();
 
         await writeCompactCacheEntry(eanCacheKey, dbProduct.name, resolvedCat);
         await appendDiagnosticLog({

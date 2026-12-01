@@ -1,11 +1,23 @@
-export const APP_VERSION = '1.2.5';
-export const APP_BUILD_TAG = '2026.11.29-restore-tester-camera-button';
+export const APP_VERSION = '1.2.7';
+export const APP_BUILD_TAG = '2026.12.01-ocr-filter-md-export-quick-reminders';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.2.6, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.2.8, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.2.7',
+    date: '01/12/2026',
+    title: 'Lembretes Mais Rápidos, Leitura de Preços Aprimorada e Diagnóstico em .md',
+    highlights: [
+      'Nova barra de adição rápida nos detalhes do lembrete: digite o item e pressione Enter ou toque em "+ Adicionar" para incluir vários lembretes em sequência sem abrir janelas a cada item.',
+      'Corrigida a rolagem vertical em listas grandes de lembretes tanto no aplicativo Android quanto no navegador móvel.',
+      'Leitura de preços pela câmera ainda mais precisa, ignorando valores proporcionais por litro, quilo ou unidade e evitando preços duplicados.',
+      'Exportação de diagnóstico simplificada em um único arquivo .md pronto para leitura e compartilhamento.',
+      'Corrigido erro ao apagar todos os dados locais e na nuvem nas Configurações.',
+    ],
+  },
   {
     version: '1.2.5',
     date: '29/11/2026',

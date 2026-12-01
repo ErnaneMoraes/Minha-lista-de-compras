@@ -4,6 +4,7 @@ import { AppColors } from './Colors';
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+    minHeight: 0,
     backgroundColor: AppColors.background,
   },
   contentContainer: {

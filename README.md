@@ -77,7 +77,7 @@ O **Minha Lista de Compras** resolve isso ao oferecer:
   - **Matrix Neon** — tema escuro de alto contraste verde fósforo com geometria reta/tech
 - **Onboarding Guiado por Etapas e Revisitável:** Tela inicial de boas-vindas com leitura sequencial em 5 etapas (**Etapa 1 de 5** até **Etapa 5 de 5**), destaque progressivo com foco no cartão ativo, botão **`Próximo`** / **`Começar a Usar`**, atalho **`Pular apresentação`** e bloco de **Câmera e Fotos das Etiquetas**, podendo ser revista a qualquer momento em **Configurações > Ajuda**.
 - **Central de Privacidade e Avisos Resumidos (`PrivacyPolicyModal`):** Diálogos de primeiro uso curtos (máximo de 2 frases objetivas) acompanhados de **`Saiba mais sobre privacidade`**, abrindo o modal detalhado **"Privacidade e Armazenamento de Dados"** — também fixado em **Configurações**.
-- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações** em modais roláveis padronizados (`AjudaModal`, `SuporteModal` e `SobreModal`), oferecendo guia passo a passo (`Ajuda e Guia Rápido`) e informações de versão (`v1.2.1`), **Histórico de Atualizações** em linguagem simples (`src/constants/appVersion.js`), privacidade sem cadastro e link do repositório oficial (`Sobre o Aplicativo`).
+- **Telas de Ajuda e Sobre (com Histórico de Atualizações):** Acessíveis em **Configurações** em modais roláveis padronizados (`AjudaModal`, `SuporteModal` e `SobreModal`), oferecendo guia passo a passo (`Ajuda e Guia Rápido`) e informações de versão (`v1.2.7`), **Histórico de Atualizações** em linguagem simples (`src/constants/appVersion.js`), privacidade sem cadastro e link do repositório oficial (`Sobre o Aplicativo`).
 - **Sincronização Persistente, Confirmação de Conexão e Base Própria de Produtos:** A conexão entre aparelhos sobrevive a reinícios, fechamento de aba e atualizações do app (desconectando apenas por **Desvincular Aparelho**), exibe confirmação **`Conectado com sucesso à: [Apelido]`** com opção de **Conectar mais dispositivos** no anfitrião, identifica os donos em compras e lembretes e consulta primeiro a base colaborativa própria de produtos escaneados antes das consultas externas.
 - **Sincronizar App em Tempo Real via QR Code (sem Login) e Desvinculação Bilateral:** Em **Configurações > Sincronizar App**, informe um **Nome ou Apelido local** (salvo apenas no aparelho e usado só enquanto sincronizado) e escolha entre **Compartilhar QR Code** ou **Ler QR Code** (câmera Android/Web, imagem `jsQR` ou colagem de código). O sistema exibe a presença do outro dispositivo (**Conectado com: ...**), sincroniza com `upsert` idempotente + fallback automático por polling (`10s`), diagnostica erros reais e realiza **desvinculação bilateral automática** quando um dos aparelhos encerra a conexão.
 - **Resiliência, Privacidade (LGPD) e Telemetria Local:** Proteção global com `<ErrorBoundary>`, logs técnicos locais anônimos em conformidade com a LGPD (com versão/build, registro de falhas e telemetria comparando preenchimento automático vs. editado manualmente, sem coleta de dados pessoais), otimização com `React.memo` e confirmações seguras via `ConfirmModal`.
@@ -330,7 +330,7 @@ npm run build:apk
 Ao final do processo, o arquivo estará pronto em:
 
 ```text
-builds/minha-lista-compras-v1.2.1.apk
+builds/minha-lista-compras-v1.2.7.apk
 ```
 
 > **Dica:** A pasta `builds/` e arquivos `*.apk` estão listados no `.gitignore` para evitar o versionamento acidental de binários no repositório.

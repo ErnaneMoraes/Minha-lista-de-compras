@@ -658,9 +658,21 @@ export default function ListaDetalhesScreen({ route, navigation }) {
           ...photoFields,
         };
 
-    if (detectedPrices.length >= 2) {
+    const uniqueDetectedPrices = [];
+    for (const p of Array.isArray(detectedPrices) ? detectedPrices : []) {
+      const num = Number(p);
+      if (
+        Number.isFinite(num) &&
+        num > 0 &&
+        !uniqueDetectedPrices.some((existing) => Math.abs(existing - num) < 0.005)
+      ) {
+        uniqueDetectedPrices.push(Number(num.toFixed(2)));
+      }
+    }
+
+    if (uniqueDetectedPrices.length >= 2) {
       setPendingPriceChoice({
-        prices: detectedPrices,
+        prices: uniqueDetectedPrices,
         draftItem,
       });
       return;
@@ -675,6 +687,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     initialScanSnapshotRef.current = {
       name: draftItem.name || '',
       price: Number(draftItem.price) || 0,
+      candidates: uniqueDetectedPrices,
       category: draftItem.category || 'Outros',
       unit: draftItem.unit || 'un',
       sourceOrigin: draftItem.lookupOrigin || 'ocr_local',
@@ -833,14 +846,17 @@ export default function ListaDetalhesScreen({ route, navigation }) {
                 : 'Automático (OCR)'
               : 'Editado manualmente';
 
+        const candidatesStr = Array.isArray(snap.candidates)
+          ? `[${snap.candidates.map((c) => Number(c).toFixed(2)).join(', ')}]`
+          : '[]';
         const priceStatus =
           snap.price <= 0
-            ? 'Inserido manualmente (OCR não detectou)'
+            ? `Inserido manualmente (OCR não detectou | candidatos: ${candidatesStr})`
             : Math.abs(savedPrice - snap.price) < 0.005
-              ? 'Automático (OCR)'
+              ? `Automático (OCR: ${formatCurrency(snap.price)} | candidatos: ${candidatesStr})`
               : `Editado manualmente (OCR: ${formatCurrency(
                   snap.price
-                )} -> Salvo: ${formatCurrency(savedPrice)})`;
+                )} -> Salvo: ${formatCurrency(savedPrice)} | candidatos: ${candidatesStr})`;
 
         const categoryStatus =
           savedCategory === normalizeCategoryName(snap.category)

@@ -417,7 +417,7 @@ export default function LembretesScreen({ navigation }) {
       <View
         style={[
           globalStyles.contentContainer,
-          { flex: 1, paddingHorizontal: 16 },
+          { flex: 1, minHeight: 0, paddingHorizontal: 16 },
         ]}
       >
         {reminderLists.length > 0 ? (
@@ -560,11 +560,13 @@ export default function LembretesScreen({ navigation }) {
           </View>
         ) : (
           <FlatList
+            style={{ flex: 1, minHeight: 0 }}
             data={reminderLists}
             extraData={syncState}
             keyExtractor={(item) => item.id}
             renderItem={renderReminderListCard}
-            contentContainerStyle={{ paddingTop: 6, paddingBottom: 24 }}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingTop: 6, paddingBottom: 120 }}
             showsVerticalScrollIndicator={false}
           />
         )}

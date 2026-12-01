@@ -716,15 +716,40 @@ export async function purgeAllCloudTagPhotosForDevice(
       const BATCH_SIZE = 100;
       for (let i = 0; i < allRemotePaths.length; i += BATCH_SIZE) {
         const chunk = allRemotePaths.slice(i, i + BATCH_SIZE);
-        await supabase.storage
-          .from(SUPABASE_TAG_BUCKET)
-          .remove(chunk)
-          .catch(() => {});
-        await supabase
-          .from(SUPABASE_TAG_PHOTOS_TABLE)
-          .delete()
-          .in('storage_path', chunk)
-          .catch(() => {});
+        try {
+          const { error: storageErr } = await supabase.storage
+            .from(SUPABASE_TAG_BUCKET)
+            .remove(chunk);
+          if (storageErr) {
+            console.warn(
+              '[TagPhotoService] Aviso ao remover arquivos do bucket:',
+              storageErr.message || storageErr
+            );
+          }
+        } catch (storageCatchErr) {
+          console.warn(
+            '[TagPhotoService] Erro ao remover arquivos do bucket:',
+            storageCatchErr?.message || storageCatchErr
+          );
+        }
+
+        try {
+          const { error: dbErr } = await supabase
+            .from(SUPABASE_TAG_PHOTOS_TABLE)
+            .delete()
+            .in('storage_path', chunk);
+          if (dbErr) {
+            console.warn(
+              '[TagPhotoService] Aviso ao remover registros de tag_photos:',
+              dbErr.message || dbErr
+            );
+          }
+        } catch (dbCatchErr) {
+          console.warn(
+            '[TagPhotoService] Erro ao remover registros de tag_photos:',
+            dbCatchErr?.message || dbCatchErr
+          );
+        }
       }
     }
 

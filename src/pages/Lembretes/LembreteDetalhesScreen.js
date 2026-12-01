@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -254,6 +254,8 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
   const [reminderList, setReminderList] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [searchText, setSearchText] = useState('');
+  const [quickAddText, setQuickAddText] = useState('');
+  const quickAddInputRef = useRef(null);
 
   const [isRenameModalVisible, setIsRenameModalVisible] = useState(false);
   const [isItemModalVisible, setIsItemModalVisible] = useState(false);
@@ -530,12 +532,30 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
     summaryStats.totalUnits === 1 ? 'item' : 'itens'
   }`;
 
+  const handleQuickAddItem = async () => {
+    if (!reminderList) return;
+    const trimmed = String(quickAddText || '').trim();
+    if (!trimmed) return;
+    setQuickAddText('');
+    const updated = await addReminderListItem(reminderList.id, {
+      name: trimmed,
+      quantity: 1,
+      unit: 'un',
+    });
+    if (updated) {
+      setReminderList(updated);
+    }
+    requestAnimationFrame(() => {
+      quickAddInputRef.current?.focus?.();
+    });
+  };
+
   return (
     <View style={[globalStyles.screen, { backgroundColor: colors.background }]}>
       <View
         style={[
           globalStyles.contentContainer,
-          { flex: 1, paddingHorizontal: 16, paddingTop: 12 },
+          { flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 12 },
         ]}
       >
         {syncState?.isLinked && getReminderOriginInfo(reminderList, syncState) ? (() => {
@@ -631,6 +651,56 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
           );
         })() : null}
 
+        {/* Fast Sequential Inline Quick-Add Bar */}
+        <View
+          style={[
+            localStyles.quickAddRow,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.borderColor,
+              borderRadius: radiusInput,
+              borderWidth,
+            },
+          ]}
+        >
+          <TextInput
+            ref={quickAddInputRef}
+            style={[localStyles.quickAddInput, { color: colors.textoEscuro }]}
+            placeholder="Adicionar lembrete e pressionar Enter..."
+            placeholderTextColor={colors.textMuted}
+            value={quickAddText}
+            onChangeText={setQuickAddText}
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={handleQuickAddItem}
+            accessibilityLabel="Digite o nome do lembrete para adicionar rapidamente"
+          />
+          <TouchableOpacity
+            onPress={handleQuickAddItem}
+            disabled={!quickAddText.trim()}
+            activeOpacity={0.85}
+            style={[
+              localStyles.quickAddBtn,
+              {
+                backgroundColor: colors.principal,
+                borderRadius: radiusButton,
+                opacity: quickAddText.trim() ? 1 : 0.5,
+              },
+            ]}
+            accessibilityLabel="Adicionar lembrete"
+          >
+            <FontAwesome6 name="plus" size={14} color={colors.textoPrincipal} />
+            <Text
+              style={[
+                localStyles.quickAddBtnText,
+                { color: colors.textoPrincipal },
+              ]}
+            >
+              Adicionar
+            </Text>
+          </TouchableOpacity>
+        </View>
+
         {items.length > 0 ? (
           <View
             style={[
@@ -684,57 +754,21 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
             </Text>
             <Text style={[localStyles.emptySubtitle, { color: colors.textMuted }]}>
               {items.length === 0
-                ? 'Toque em "+ Adicionar Item" abaixo para cadastrar itens reutilizáveis nesta lista.'
+                ? 'Digite no campo acima e pressione Enter para adicionar vários lembretes em sequência.'
                 : 'Tente limpar o filtro de busca acima.'}
             </Text>
           </View>
         ) : (
           <FlatList
+            style={{ flex: 1, minHeight: 0 }}
             data={filteredItems}
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
-            contentContainerStyle={{ paddingBottom: 16 }}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: 120 }}
             showsVerticalScrollIndicator={false}
           />
         )}
-      </View>
-
-      {/* Bottom Action Bar */}
-      <View
-        style={[
-          localStyles.bottomActionBar,
-          {
-            backgroundColor: colors.card,
-            borderTopColor: colors.borderColor,
-          },
-        ]}
-      >
-        <View style={globalStyles.contentContainer}>
-          <TouchableOpacity
-            style={[
-              localStyles.addItemButton,
-              {
-                backgroundColor: colors.principal,
-                borderRadius: radiusButton,
-              },
-            ]}
-            onPress={handleOpenAddItem}
-          >
-            <FontAwesome6
-              name="plus"
-              size={15}
-              color={colors.textoPrincipal}
-            />
-            <Text
-              style={[
-                localStyles.addItemButtonText,
-                { color: colors.textoPrincipal },
-              ]}
-            >
-              Adicionar Item
-            </Text>
-          </TouchableOpacity>
-        </View>
       </View>
 
       {/* Clean Fixed Bottom Summary Bar */}
@@ -858,6 +892,32 @@ const localStyles = StyleSheet.create({
   },
   syncCopyButtonText: {
     fontSize: 11.5,
+    fontWeight: '700',
+  },
+  quickAddRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 12,
+    paddingRight: 6,
+    paddingVertical: 5,
+    marginBottom: 10,
+    gap: 8,
+  },
+  quickAddInput: {
+    flex: 1,
+    minHeight: 40,
+    fontSize: 14.5,
+  },
+  quickAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    minHeight: 38,
+  },
+  quickAddBtnText: {
+    fontSize: 13.5,
     fontWeight: '700',
   },
   backButton: {

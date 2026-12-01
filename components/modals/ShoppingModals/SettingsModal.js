@@ -35,6 +35,7 @@ import {
   importBackupPayload,
   formatDateBR,
   loadLists,
+  loadReminderLists,
   removeAllTagPhotos,
   deleteAllShoppingLists,
   deleteAllReminderLists,
@@ -66,6 +67,7 @@ import {
   formatDiagnosticLogsAsText,
   recordAppErrorLog,
 } from '../../../src/services/diagnosticLogService';
+import { APP_VERSION, APP_BUILD_TAG } from '../../../src/constants/appVersion';
 
 const EXPORT_OPTIONS = [
   {
@@ -296,31 +298,71 @@ export default function SettingsModal({
     setIsDiagZipBusy(true);
     setDiagZipFeedback(null);
     try {
-      const bundle = await buildDiagnosticZipBundle();
+      const [currentLogs, currentLists, currentReminders] = await Promise.all([
+        getApiDiagnosticLogs(),
+        loadLists().catch(() => []),
+        loadReminderLists().catch(() => []),
+      ]);
       const now = new Date();
       const dd = String(now.getDate()).padStart(2, '0');
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       const yyyy = now.getFullYear();
-      const fileName = `diagnostico_completo_minha_lista_${dd}-${mm}-${yyyy}.zip`;
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+      const sec = String(now.getSeconds()).padStart(2, '0');
+      const fileName = `diagnostico_minha_lista_${dd}-${mm}-${yyyy}.md`;
+
+      const chronologicalLogs = Array.isArray(currentLogs)
+        ? [...currentLogs].reverse()
+        : [];
+      const logsText =
+        chronologicalLogs.length > 0
+          ? formatDiagnosticLogsAsText(chronologicalLogs)
+          : 'Nenhum registro de diagnóstico encontrado.';
+
+      const jsonExport = JSON.stringify(
+        {
+          shoppingLists: Array.isArray(currentLists) ? currentLists : [],
+          reminders: Array.isArray(currentReminders) ? currentReminders : [],
+        },
+        null,
+        2
+      );
+
+      const markdownContent = [
+        '# Diagnóstico Técnico — Minha Lista de Compras',
+        '',
+        `- **Data/Hora:** ${dd}/${mm}/${yyyy} ${hh}:${min}:${sec}`,
+        `- **Versão:** v${APP_VERSION} (${APP_BUILD_TAG})`,
+        `- **Ambiente:** ${formatDeviceContextLine()}`,
+        '',
+        '## Logs de Diagnóstico Técnico',
+        '',
+        '```text',
+        logsText,
+        '```',
+        '',
+        '## Dados de Listas e Lembretes (JSON)',
+        '',
+        '```json',
+        jsonExport,
+        '```',
+        '',
+      ].join('\n');
 
       if (Platform.OS === 'web') {
-        const byteChars = atob(bundle.base64);
-        const byteNumbers = new Array(byteChars.length);
-        for (let i = 0; i < byteChars.length; i += 1) {
-          byteNumbers[i] = byteChars.charCodeAt(i);
-        }
-        const blob = new Blob([new Uint8Array(byteNumbers)], {
-          type: 'application/zip',
+        const blob = new Blob([markdownContent], {
+          type: 'text/markdown;charset=utf-8',
         });
         triggerWebFileDownload(blob, fileName);
         setDiagZipFeedback({
           type: 'success',
-          text: `Pacote "${fileName}" baixado (${bundle.logCount} logs, ${bundle.photoCount} fotos).`,
+          text: `Arquivo "${fileName}" baixado (${chronologicalLogs.length} registros).`,
         });
       } else {
-        const zipUri = `${LegacyFileSystem.cacheDirectory}${fileName}`;
-        await LegacyFileSystem.writeAsStringAsync(zipUri, bundle.base64, {
-          encoding: 'base64',
+        const mdUri = `${LegacyFileSystem.cacheDirectory}${fileName}`;
+        await LegacyFileSystem.writeAsStringAsync(mdUri, markdownContent, {
+          encoding: 'utf8',
         });
         const canShare = await Sharing.isAvailableAsync();
         if (!canShare) {
@@ -330,28 +372,28 @@ export default function SettingsModal({
           });
           return;
         }
-        await Sharing.shareAsync(zipUri, {
-          mimeType: 'application/zip',
-          dialogTitle: 'Exportar Pacote Completo de Diagnóstico (.zip)',
-          UTI: 'public.zip-archive',
+        await Sharing.shareAsync(mdUri, {
+          mimeType: 'text/markdown',
+          dialogTitle: 'Exportar Diagnóstico Técnico (.md)',
+          UTI: 'net.daringfireball.markdown',
         });
         setDiagZipFeedback({
           type: 'success',
-          text: `Pacote .zip gerado com ${bundle.logCount} logs e ${bundle.photoCount} foto(s).`,
+          text: `Arquivo .md gerado com ${chronologicalLogs.length} registros.`,
         });
       }
     } catch (err) {
-      console.error('Erro ao exportar pacote de diagnóstico (.zip):', err);
+      console.error('Erro ao exportar diagnóstico (.md):', err);
       recordAppErrorLog({
-        scope: 'Exportar Pacote de Diagnóstico (.zip)',
+        scope: 'Exportar Diagnóstico (.md)',
         message:
           err?.message ||
-          String(err || 'Falha ao gerar pacote de diagnóstico'),
+          String(err || 'Falha ao gerar arquivo de diagnóstico'),
         stack: err?.stack || '',
       }).catch(() => {});
       setDiagZipFeedback({
         type: 'error',
-        text: 'Não foi possível gerar o pacote de diagnóstico (.zip).',
+        text: 'Não foi possível gerar o arquivo de diagnóstico (.md).',
       });
     } finally {
       setIsDiagZipBusy(false);
@@ -3288,7 +3330,7 @@ export default function SettingsModal({
                           ]}
                           numberOfLines={1}
                         >
-                          {isDiagZipBusy ? 'Gerando...' : 'Exportar Tudo (.zip)'}
+                          {isDiagZipBusy ? 'Gerando...' : 'Exportar Tudo (.md)'}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -3905,7 +3947,7 @@ export default function SettingsModal({
                     ]}
                     numberOfLines={1}
                   >
-                    {isDiagZipBusy ? 'Gerando...' : 'Exportar Tudo (.zip)'}
+                    {isDiagZipBusy ? 'Gerando...' : 'Exportar Tudo (.md)'}
                   </Text>
                 </TouchableOpacity>
               </View>

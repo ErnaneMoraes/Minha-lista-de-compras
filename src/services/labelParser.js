@@ -62,10 +62,26 @@ const LOWERCASE_PT_WORDS = new Set([
   'na',
 ]);
 
+const PROPORTIONAL_UNIT_CLAUSE_RE =
+  /(?:pre[cç]o\s+equivale\s+a|equivale\s+a|valor\s+por)\s*R?\$?\s*[\d.,]+(?:\s*(?:p\/|\/)\s*(?:lt|l|un|kg|g|ml|100\s*g|100\s*ml))?/gi;
+const UNIT_SUFFIXED_PRICE_RE =
+  /R?\$?\s*\d{1,4}\s*[.,]\s*\d{2,3}\s*(?:p\/|\/)\s*(?:kg|lt|l|un|g|ml|100\s*g|100\s*ml)\b/gi;
+const THREE_DECIMAL_GLOBAL_RE = /(?:^|[^\d])R?\$?\s*\d+[.,]\d{3}(?!\d)/gi;
+const SHORT_DATE_GLOBAL_RE = /\b\d{2}\/\d{2}(?:\/\d{2,4})?\b/g;
+const SECTION_CODE_GLOBAL_RE = /\bsec\.?\s*:\s*\d+\b|\b\d{7,13}\b/gi;
+
 function stripNonPricePatterns(str) {
-  // Preserve explicit R$ currency values with attached unit suffixes (e.g. R$1,39UNID, R$1,39KG)
+  // 1. First strip proportional unit-price clauses, 3-decimal prices, and unit-suffixed prices BEFORE protecting R$
+  const preStripped = String(str || '')
+    .replace(PROPORTIONAL_UNIT_CLAUSE_RE, ' ')
+    .replace(UNIT_SUFFIXED_PRICE_RE, ' ')
+    .replace(THREE_DECIMAL_GLOBAL_RE, ' ')
+    .replace(SHORT_DATE_GLOBAL_RE, ' ')
+    .replace(SECTION_CODE_GLOBAL_RE, ' ');
+
+  // 2. Preserve explicit R$ 2-decimal retail currency values (e.g. R$1,39UNID, R$12,49)
   const protectedTokens = [];
-  const withPlaceholders = String(str || '').replace(
+  const withPlaceholders = preStripped.replace(
     /R[S5$]\s*\d{1,4}\s*[,.]\s*\d{2}(?=$|[^\d])/gi,
     (match) => {
       const idx = protectedTokens.push(match) - 1;
@@ -76,7 +92,7 @@ function stripNonPricePatterns(str) {
   let cleaned = withPlaceholders
     .replace(DATE_NOISE_RE, ' ')
     .replace(BARCODE_SEQUENCE_RE, ' ')
-    .replace(THREE_DECIMAL_PRICE_RE, ' ')
+    .replace(THREE_DECIMAL_GLOBAL_RE, ' ')
     .replace(WEIGHT_MEASURE_RE, ' ')
     .replace(PACK_QTY_NOISE_RE, ' ')
     .replace(PACK_CODE_NOISE_RE, ' ');
