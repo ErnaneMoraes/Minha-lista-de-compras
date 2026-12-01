@@ -11,7 +11,9 @@ import {
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import globalStyles from '../../../components/StyleSheet/Styles';
+import globalStyles, {
+  WEB_TOUCH_SCROLL_STYLE,
+} from '../../../components/StyleSheet/Styles';
 import ModalStyle from '../../../components/StyleSheet/ModalStyle';
 import CancelButton from '../../../components/common/Buttons/CancelButton';
 import SaveButton from '../../../components/common/Buttons/SaveButton';
@@ -670,6 +672,7 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
             placeholderTextColor={colors.textMuted}
             value={quickAddText}
             onChangeText={setQuickAddText}
+            autoFocus={false}
             returnKeyType="next"
             blurOnSubmit={false}
             onSubmitEditing={handleQuickAddItem}
@@ -760,12 +763,13 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
           </View>
         ) : (
           <FlatList
-            style={{ flex: 1, minHeight: 0 }}
+            style={{ flex: 1, minHeight: 0, ...WEB_TOUCH_SCROLL_STYLE }}
             data={filteredItems}
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
+            nestedScrollEnabled={true}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingBottom: 120 }}
+            contentContainerStyle={{ paddingBottom: 140 }}
             showsVerticalScrollIndicator={false}
           />
         )}

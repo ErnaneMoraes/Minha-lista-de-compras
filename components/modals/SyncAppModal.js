@@ -17,6 +17,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 import jsQR from 'jsqr';
+import { WEB_TOUCH_SCROLL_STYLE } from '../StyleSheet/Styles';
 import ConfirmModal from './ShoppingModals/ConfirmModal';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 import { useAppSettings } from '../../src/context/AppSettingsContext';
@@ -788,7 +789,9 @@ export default function SyncAppModal({ visible, onClose }) {
 
           <ScrollView
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.scrollContent}
+            style={{ flexShrink: 1, minHeight: 0, ...WEB_TOUCH_SCROLL_STYLE }}
+            contentContainerStyle={[styles.scrollContent, { paddingBottom: 28 }]}
+            nestedScrollEnabled={true}
             keyboardShouldPersistTaps="handled"
           >
             {/* Status Pill Row */}

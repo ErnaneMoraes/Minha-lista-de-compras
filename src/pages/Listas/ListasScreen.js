@@ -8,7 +8,9 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
-import globalStyles from '../../../components/StyleSheet/Styles';
+import globalStyles, {
+  WEB_TOUCH_SCROLL_STYLE,
+} from '../../../components/StyleSheet/Styles';
 import ListFormModal from '../../../components/modals/ShoppingModals/ListFormModal';
 import ConfirmModal from '../../../components/modals/ShoppingModals/ConfirmModal';
 import { useAppSettings } from '../../context/AppSettingsContext';
@@ -438,7 +440,7 @@ export default function ListasScreen({ navigation }) {
       <View
         style={[
           globalStyles.contentContainer,
-          { flex: 1, paddingHorizontal: 16 },
+          { flex: 1, minHeight: 0, paddingHorizontal: 16 },
         ]}
       >
         {!isLoading && lists.length > 0 ? (
@@ -661,10 +663,13 @@ export default function ListasScreen({ navigation }) {
           </View>
         ) : (
           <FlatList
+            style={{ flex: 1, minHeight: 0, ...WEB_TOUCH_SCROLL_STYLE }}
             data={filteredLists}
             keyExtractor={(item) => item.id}
             renderItem={renderListCard}
-            contentContainerStyle={{ paddingTop: 8, paddingBottom: 24 }}
+            nestedScrollEnabled={true}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingTop: 8, paddingBottom: 140 }}
             showsVerticalScrollIndicator={false}
           />
         )}

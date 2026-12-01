@@ -1,11 +1,19 @@
-export const APP_VERSION = '1.2.7';
-export const APP_BUILD_TAG = '2026.12.01-ocr-filter-md-export-quick-reminders';
+export const APP_VERSION = '1.2.8';
+export const APP_BUILD_TAG = '2026.12.01-global-mobile-touch-scroll-fix';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.2.8, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.2.9, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.2.8',
+    date: '01/12/2026',
+    title: 'Rolagem por Toque Corrigida em Todas as Telas',
+    highlights: [
+      'Padronizada e corrigida a rolagem por toque em todas as telas e janelas do aplicativo (Minhas Compras, Itens da Compra, Lembretes, Resumo de Gastos e Configurações) ao acessar pelo navegador do celular e no Android.',
+    ],
+  },
   {
     version: '1.2.7',
     date: '01/12/2026',

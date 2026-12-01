@@ -19,6 +19,7 @@ import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { FontAwesome6 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { WEB_TOUCH_SCROLL_STYLE } from '../../StyleSheet/Styles';
 import ConfirmModal from './ConfirmModal';
 import SyncAppModal from '../SyncAppModal';
 import PrivacyPolicyModal from '../PrivacyPolicyModal';
@@ -1505,8 +1506,16 @@ export default function SettingsModal({
 
           <ScrollView
             showsVerticalScrollIndicator={false}
-            style={styles.scrollArea}
-            contentContainerStyle={styles.scrollAreaContent}
+            style={[
+              styles.scrollArea,
+              { flex: 1, minHeight: 0, ...WEB_TOUCH_SCROLL_STYLE },
+            ]}
+            contentContainerStyle={[
+              styles.scrollAreaContent,
+              { paddingBottom: 60 },
+            ]}
+            nestedScrollEnabled={true}
+            keyboardShouldPersistTaps="handled"
           >
             {/* 0. DESTAQUE: SINCRONIZAR APP (QR CODE REALTIME SEM LOGIN) */}
             <TouchableOpacity

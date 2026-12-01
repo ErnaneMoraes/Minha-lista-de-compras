@@ -14,7 +14,9 @@ import {
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import globalStyles from '../../../components/StyleSheet/Styles';
+import globalStyles, {
+  WEB_TOUCH_SCROLL_STYLE,
+} from '../../../components/StyleSheet/Styles';
 import ItemFormModal from '../../../components/modals/ShoppingModals/ItemFormModal';
 import ListFormModal from '../../../components/modals/ShoppingModals/ListFormModal';
 import ConfirmModal from '../../../components/modals/ShoppingModals/ConfirmModal';
@@ -1142,7 +1144,7 @@ export default function ListaDetalhesScreen({ route, navigation }) {
       <View
         style={[
           globalStyles.contentContainer,
-          { flex: 1, paddingHorizontal: 16, paddingTop: 12 },
+          { flex: 1, minHeight: 0, paddingHorizontal: 16, paddingTop: 12 },
         ]}
       >
         {syncState?.isLinked && getListOriginInfo(list, syncState) ? (() => {
@@ -1359,10 +1361,13 @@ export default function ListaDetalhesScreen({ route, navigation }) {
           </View>
         ) : (
           <FlatList
+            style={{ flex: 1, minHeight: 0, ...WEB_TOUCH_SCROLL_STYLE }}
             data={filteredItems}
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
-            contentContainerStyle={{ paddingBottom: 16 }}
+            nestedScrollEnabled={true}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingBottom: 140 }}
             showsVerticalScrollIndicator={false}
           />
         )}

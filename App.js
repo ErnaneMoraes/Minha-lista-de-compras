@@ -135,6 +135,7 @@ function MainTabs() {
     <Tab.Navigator
       initialRouteName="MinhasComprasTab"
       screenOptions={{
+        sceneStyle: { flex: 1, minHeight: 0 },
         headerStyle: {
           backgroundColor: colors.headerBg || colors.primary,
         },
@@ -524,6 +525,8 @@ function RootNavigator() {
         <Stack.Navigator
           initialRouteName="HomeTabs"
           screenOptions={{
+            gestureEnabled: Platform.OS !== 'web',
+            cardStyle: { flex: 1, minHeight: 0 },
             headerStyle: {
               backgroundColor: colors.headerBg || colors.primary,
             },
@@ -691,13 +694,18 @@ const appStyles = StyleSheet.create({
   webViewportOuter: {
     flex: 1,
     width: '100%',
+    height: '100dvh',
+    maxHeight: '100dvh',
+    minHeight: 0,
+    overflow: 'hidden',
     alignItems: 'center',
   },
   webViewportInner: {
     flex: 1,
     width: '100%',
     maxWidth: 480,
-    overflow: 'hidden',
+    height: '100%',
+    minHeight: 0,
   },
   feedbackOverlay: {
     flex: 1,
@@ -751,6 +759,17 @@ export default function App() {
   const [fontsLoaded, fontError] = useFonts({
     ...FontAwesome6.font,
   });
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const styleId = 'mlc-global-touch-scroll-fix';
+    if (document.getElementById(styleId)) return;
+    const styleEl = document.createElement('style');
+    styleEl.id = styleId;
+    styleEl.textContent =
+      'html, body, #root { height: 100vh; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; overflow: hidden; overscroll-behavior-y: none; }';
+    document.head.appendChild(styleEl);
+  }, []);
 
   if (!fontsLoaded && !fontError) {
     return (

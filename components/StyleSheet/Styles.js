@@ -1,5 +1,14 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { AppColors } from './Colors';
+
+export const WEB_TOUCH_SCROLL_STYLE =
+  Platform.OS === 'web'
+    ? {
+        overflowY: 'auto',
+        WebkitOverflowScrolling: 'touch',
+        touchAction: 'pan-y',
+      }
+    : {};
 
 const styles = StyleSheet.create({
   screen: {

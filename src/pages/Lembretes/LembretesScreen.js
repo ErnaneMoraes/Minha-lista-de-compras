@@ -10,7 +10,9 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
-import globalStyles from '../../../components/StyleSheet/Styles';
+import globalStyles, {
+  WEB_TOUCH_SCROLL_STYLE,
+} from '../../../components/StyleSheet/Styles';
 import ModalStyle from '../../../components/StyleSheet/ModalStyle';
 import CancelButton from '../../../components/common/Buttons/CancelButton';
 import SaveButton from '../../../components/common/Buttons/SaveButton';
@@ -560,13 +562,14 @@ export default function LembretesScreen({ navigation }) {
           </View>
         ) : (
           <FlatList
-            style={{ flex: 1, minHeight: 0 }}
+            style={{ flex: 1, minHeight: 0, ...WEB_TOUCH_SCROLL_STYLE }}
             data={reminderLists}
             extraData={syncState}
             keyExtractor={(item) => item.id}
             renderItem={renderReminderListCard}
+            nestedScrollEnabled={true}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ paddingTop: 6, paddingBottom: 120 }}
+            contentContainerStyle={{ paddingTop: 6, paddingBottom: 140 }}
             showsVerticalScrollIndicator={false}
           />
         )}

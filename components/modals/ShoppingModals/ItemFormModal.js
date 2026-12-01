@@ -14,7 +14,9 @@ import {
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
 import ModalStyle from '../../StyleSheet/ModalStyle';
-import globalStyles from '../../StyleSheet/Styles';
+import globalStyles, {
+  WEB_TOUCH_SCROLL_STYLE,
+} from '../../StyleSheet/Styles';
 import CancelButton from '../../common/Buttons/CancelButton';
 import SaveButton from '../../common/Buttons/SaveButton';
 import TagPhotoPreviewModal from './TagPhotoPreviewModal';
@@ -565,8 +567,9 @@ export default function ItemFormModal({
           ) : null}
 
           <ScrollView
-            style={{ width: '100%' }}
-            contentContainerStyle={{ paddingBottom: 10 }}
+            style={{ width: '100%', flexShrink: 1, minHeight: 0, ...WEB_TOUCH_SCROLL_STYLE }}
+            contentContainerStyle={{ paddingBottom: 24 }}
+            nestedScrollEnabled={true}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >

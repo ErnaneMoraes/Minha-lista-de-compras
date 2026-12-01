@@ -10,7 +10,9 @@ import {
 } from 'react-native';
 import Svg, { G, Path, Circle } from 'react-native-svg';
 import { FontAwesome6 } from '@expo/vector-icons';
-import globalStyles from '../../components/StyleSheet/Styles';
+import globalStyles, {
+  WEB_TOUCH_SCROLL_STYLE,
+} from '../../components/StyleSheet/Styles';
 import { useAppSettings } from '../context/AppSettingsContext';
 import {
   loadLists,
@@ -442,8 +444,13 @@ export default function RelatorioScreen({ navigation }) {
 
   return (
     <ScrollView
-      style={[globalStyles.screen, { backgroundColor: colors.background }]}
-      contentContainerStyle={localStyles.scrollContent}
+      style={[
+        globalStyles.screen,
+        { backgroundColor: colors.background, ...WEB_TOUCH_SCROLL_STYLE },
+      ]}
+      contentContainerStyle={[localStyles.scrollContent, { paddingBottom: 140 }]}
+      nestedScrollEnabled={true}
+      keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
       <View style={globalStyles.contentContainer}>
