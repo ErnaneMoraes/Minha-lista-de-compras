@@ -592,6 +592,12 @@ export default function ItemFormModal({
                   ]}
                   placeholder="Ex: Dipirona, Leite, Sabonete, Arroz..."
                   placeholderTextColor={colors.textMuted}
+                  autoComplete="off"
+                  importantForAutofill="no"
+                  textContentType="none"
+                  autoCorrect={false}
+                  inputMode="text"
+                  aria-autocomplete="none"
                   value={name}
                   onChangeText={(text) => {
                     if (voiceFeedback) setVoiceFeedback('');

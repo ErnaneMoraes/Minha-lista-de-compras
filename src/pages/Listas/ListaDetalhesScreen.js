@@ -1325,6 +1325,12 @@ export default function ListaDetalhesScreen({ route, navigation }) {
               placeholderTextColor={colors.textMuted}
               value={searchText}
               onChangeText={setSearchText}
+              autoComplete="off"
+              importantForAutofill="no"
+              textContentType="none"
+              autoCorrect={false}
+              inputMode="text"
+              aria-autocomplete="none"
             />
             {searchText ? (
               <TouchableOpacity onPress={() => setSearchText('')}>

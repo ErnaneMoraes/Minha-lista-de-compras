@@ -8,6 +8,7 @@ import {
   Modal,
   StyleSheet,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -534,11 +535,26 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
     summaryStats.totalUnits === 1 ? 'item' : 'itens'
   }`;
 
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = quickAddInputRef.current;
+    if (node && typeof node.setAttribute === 'function') {
+      node.setAttribute('autocomplete', 'new-password');
+      node.setAttribute('data-lpignore', 'true');
+      node.setAttribute('data-form-type', 'other');
+      node.setAttribute('name', 'reminder_quick_entry_no_autofill');
+    }
+  }, [reminderList?.id]);
+
   const handleQuickAddItem = async () => {
     if (!reminderList) return;
     const trimmed = String(quickAddText || '').trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      quickAddInputRef.current?.focus?.();
+      return;
+    }
     setQuickAddText('');
+    quickAddInputRef.current?.focus?.();
     const updated = await addReminderListItem(reminderList.id, {
       name: trimmed,
       quantity: 1,
@@ -547,9 +563,7 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
     if (updated) {
       setReminderList(updated);
     }
-    requestAnimationFrame(() => {
-      quickAddInputRef.current?.focus?.();
-    });
+    quickAddInputRef.current?.focus?.();
   };
 
   return (
@@ -666,20 +680,31 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
           ]}
         >
           <TextInput
+            key="quick-add-reminder-input"
             ref={quickAddInputRef}
             style={[localStyles.quickAddInput, { color: colors.textoEscuro }]}
-            placeholder="Adicionar lembrete e pressionar Enter..."
+            placeholder="Adicionar lembrete..."
             placeholderTextColor={colors.textMuted}
             value={quickAddText}
             onChangeText={setQuickAddText}
             autoFocus={false}
             returnKeyType="next"
-            blurOnSubmit={false}
+            submitBehavior="submit"
+            autoComplete="off"
+            importantForAutofill="no"
+            textContentType="none"
+            autoCorrect={false}
+            spellCheck={false}
+            inputMode="text"
+            aria-autocomplete="none"
             onSubmitEditing={handleQuickAddItem}
             accessibilityLabel="Digite o nome do lembrete para adicionar rapidamente"
           />
           <TouchableOpacity
             onPress={handleQuickAddItem}
+            {...(Platform.OS === 'web'
+              ? { onMouseDown: (e) => e.preventDefault() }
+              : {})}
             disabled={!quickAddText.trim()}
             activeOpacity={0.85}
             style={[
@@ -727,6 +752,12 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
               placeholderTextColor={colors.textMuted}
               value={searchText}
               onChangeText={setSearchText}
+              autoComplete="off"
+              importantForAutofill="no"
+              textContentType="none"
+              autoCorrect={false}
+              inputMode="text"
+              aria-autocomplete="none"
             />
             {searchText ? (
               <TouchableOpacity onPress={() => setSearchText('')}>

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Minha Lista de Compras",
     "slug": "minha-lista-de-compras",
-    "version": "1.2.8",
+    "version": "1.2.9",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -16,7 +16,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#15803D"
+        "backgroundColor": "#1565C0"
       },
       "package": "com.moraesernane.minhalistadecompras",
       "permissions": [
@@ -119,6 +119,8 @@
       "name": "Minha Lista de Compras",
       "shortName": "Minha Lista",
       "description": "Aplicativo para gerenciar suas listas de compras e controlar seus gastos no supermercado.",
+      "themeColor": "#1565C0",
+      "backgroundColor": "#FFFFFF",
       "bundler": "metro",
       "output": "single"
     },
