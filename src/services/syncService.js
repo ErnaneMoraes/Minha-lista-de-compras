@@ -146,7 +146,7 @@ function formatSyncError(
   ) {
     friendlyMessage =
       getSupabaseConfigError() ||
-      'Configuração do Supabase ausente neste build (EXPO_PUBLIC_SUPABASE_URL / ANON_KEY).';
+      'Serviço de sincronização indisponível no momento. Verifique sua conexão com a internet e tente novamente.';
   } else if (
     code === '42P01' ||
     code === 'PGRST205' ||

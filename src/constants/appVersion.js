@@ -1,11 +1,20 @@
-export const APP_VERSION = '1.4.1';
-export const APP_BUILD_TAG = '2026.12.01-android-settings-modal-and-safe-area-compatibility';
+export const APP_VERSION = '1.4.2';
+export const APP_BUILD_TAG = '2026.12.02-eas-apk-supabase-sync-config';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.4.2, 1.5.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.4.3, 1.5.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.4.2',
+    date: '02/12/2026',
+    title: 'Sincronização em Nuvem via QR Code Corrigida no Android',
+    highlights: [
+      'Corrigida a configuração de conexão para sincronização em nuvem via QR Code e galeria de etiquetas na versão instalada no Android.',
+      'Mensagens de erro de conexão aprimoradas para linguagem simples e direta ao usuário.',
+    ],
+  },
   {
     version: '1.4.1',
     date: '02/12/2026',

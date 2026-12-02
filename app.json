@@ -2,7 +2,7 @@
   "expo": {
     "name": "Minha Lista de Compras",
     "slug": "minha-lista-de-compras",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -126,6 +126,8 @@
       "output": "single"
     },
     "extra": {
+      "EXPO_PUBLIC_SUPABASE_URL": "https://wslytcjymgkiwixrdvbm.supabase.co",
+      "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_cO5zxEUowXKKbTU4wUiGTQ_QVgoTLX2",
       "eas": {
         "projectId": "7fa8bc46-fbf0-4ebd-b6ad-d35ae91e35ae"
       }
