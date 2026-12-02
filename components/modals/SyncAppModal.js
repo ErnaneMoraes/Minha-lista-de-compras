@@ -1880,9 +1880,9 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   card: {
-    width: '100%',
-    maxWidth: 460,
-    maxHeight: '90%',
+    width: '92%',
+    maxWidth: 480,
+    maxHeight: Platform.OS === 'web' ? '88dvh' : '88%',
     padding: 18,
   },
   headerRow: {

@@ -272,7 +272,7 @@ const ShoppingListItemRow = React.memo(function ShoppingListItemRow({
 export default function ListaDetalhesScreen({ route, navigation }) {
   const listId = route?.params?.listId;
   const insets = useSafeAreaInsets();
-  const bottomPad = Math.max(7, insets.bottom);
+  const bottomPad = Platform.OS === 'web' ? 10 : Math.max(insets.bottom, 10);
   const {
     colors,
     cardShadow,

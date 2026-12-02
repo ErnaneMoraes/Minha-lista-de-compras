@@ -133,11 +133,13 @@ function HeaderTitleWithIcon({ icon, title }) {
 function MainTabs() {
   const { colors } = useAppSettings();
   const insets = useSafeAreaInsets();
-  const bottomPad = Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 8);
+  const bottomPad = Platform.OS === 'web' ? 12 : Math.max(insets.bottom, 10);
+  const tabBarHeight = Platform.OS === 'web' ? 'auto' : 58 + bottomPad;
 
   return (
     <Tab.Navigator
       initialRouteName="MinhasComprasTab"
+      safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
         sceneStyle: { flex: 1, minHeight: 0 },
         headerStyle: {
@@ -154,8 +156,8 @@ function MainTabs() {
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.borderColor,
-          minHeight: 62,
-          height: Platform.OS === 'web' ? 'auto' : undefined,
+          minHeight: Platform.OS === 'web' ? 62 : 58 + bottomPad,
+          height: tabBarHeight,
           paddingTop: 8,
           paddingBottom: bottomPad,
           overflow: 'visible',

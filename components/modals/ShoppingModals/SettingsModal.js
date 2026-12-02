@@ -17,6 +17,7 @@ import * as LegacyFileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import { FontAwesome6 } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WEB_TOUCH_SCROLL_STYLE } from '../../StyleSheet/Styles';
 import { useWebBackHandler } from '../../../src/utils/webHistoryManager';
@@ -144,6 +145,7 @@ export default function SettingsModal({
     closeSyncModal,
   } = useAppSettings();
 
+  const insets = useSafeAreaInsets();
   const [expandedSection, setExpandedSection] = useState(null); // null | 'themes' | 'photos' | 'backup' | 'support_diag' | 'about_privacy'
   const [isPrivacyModalVisible, setIsPrivacyModalVisible] = useState(false);
   const [isHelpModalVisible, setIsHelpModalVisible] = useState(false);
@@ -1530,7 +1532,15 @@ export default function SettingsModal({
       visible={isSettingsVisible}
       onRequestClose={closeSettings}
     >
-      <View style={styles.overlay}>
+      <View
+        style={[
+          styles.overlay,
+          {
+            paddingTop: Math.max(insets.top, 16),
+            paddingBottom: Math.max(insets.bottom, 16),
+          },
+        ]}
+      >
         <View
           style={[
             styles.card,
@@ -1579,11 +1589,11 @@ export default function SettingsModal({
             showsVerticalScrollIndicator={false}
             style={[
               styles.scrollArea,
-              { flex: 1, minHeight: 0, ...WEB_TOUCH_SCROLL_STYLE },
+              { ...WEB_TOUCH_SCROLL_STYLE },
             ]}
             contentContainerStyle={[
               styles.scrollAreaContent,
-              { paddingBottom: 60 },
+              { flexGrow: 1, paddingBottom: 32 },
             ]}
             nestedScrollEnabled={true}
             keyboardShouldPersistTaps="handled"
@@ -3223,7 +3233,15 @@ export default function SettingsModal({
           setChainedDeleteAction(null);
         }}
       >
-        <View style={styles.overlay}>
+        <View
+        style={[
+          styles.overlay,
+          {
+            paddingTop: Math.max(insets.top, 16),
+            paddingBottom: Math.max(insets.bottom, 16),
+          },
+        ]}
+      >
           <View
             style={[
               styles.exportSelectorCard,
@@ -3415,7 +3433,15 @@ export default function SettingsModal({
         visible={Boolean(deleteSuccessModal)}
         onRequestClose={handleDismissDeleteSuccess}
       >
-        <View style={styles.overlay}>
+        <View
+        style={[
+          styles.overlay,
+          {
+            paddingTop: Math.max(insets.top, 16),
+            paddingBottom: Math.max(insets.bottom, 16),
+          },
+        ]}
+      >
           <View
             style={[
               styles.exportSelectorCard,
@@ -3508,7 +3534,10 @@ export default function SettingsModal({
           <View
             style={{
               backgroundColor: colors.primary,
-              paddingTop: Platform.OS === 'android' ? 42 : 52,
+              paddingTop:
+                Platform.OS === 'web'
+                  ? 16
+                  : Math.max(insets.top, Platform.OS === 'android' ? 28 : 44) + 8,
               paddingBottom: 14,
               paddingHorizontal: 16,
               flexDirection: 'row',
@@ -3556,7 +3585,11 @@ export default function SettingsModal({
           </View>
 
           <ScrollView
-            contentContainerStyle={{ padding: 14, paddingBottom: 36, gap: 12 }}
+            contentContainerStyle={{
+              padding: 14,
+              paddingBottom: Math.max(insets.bottom, 16) + 24,
+              gap: 12,
+            }}
             showsVerticalScrollIndicator={true}
           >
             {/* Subparte 1 — Ambiente & Versão (LGPD) */}
@@ -3801,8 +3834,9 @@ export default function SettingsModal({
                 StyleSheet.absoluteFill,
                 {
                   justifyContent: 'space-between',
-                  paddingTop: Platform.OS === 'android' ? 44 : 54,
-                  paddingBottom: 34,
+                  paddingTop:
+                    Math.max(insets.top, Platform.OS === 'android' ? 28 : 44) + 8,
+                  paddingBottom: Math.max(insets.bottom, 20) + 14,
                   paddingHorizontal: 18,
                 },
               ]}
@@ -3929,9 +3963,10 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   card: {
-    width: '100%',
-    maxWidth: 460,
-    maxHeight: '90%',
+    width: '92%',
+    maxWidth: 480,
+    height: Platform.OS === 'web' ? undefined : '82%',
+    maxHeight: Platform.OS === 'web' ? '86dvh' : '86%',
     borderRadius: 20,
     padding: 18,
     borderWidth: 1,
@@ -3987,7 +4022,8 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   scrollArea: {
-    maxHeight: 520,
+    flex: 1,
+    minHeight: 0,
   },
   scrollAreaContent: {
     paddingTop: 4,

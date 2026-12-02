@@ -248,7 +248,7 @@ const ReminderListItemRow = React.memo(function ReminderListItemRow({
 export default function LembreteDetalhesScreen({ route, navigation }) {
   const reminderListId = route?.params?.reminderListId;
   const insets = useSafeAreaInsets();
-  const bottomPad = Math.max(7, insets.bottom);
+  const bottomPad = Platform.OS === 'web' ? 10 : Math.max(insets.bottom, 10);
   const {
     colors,
     radiusCard,

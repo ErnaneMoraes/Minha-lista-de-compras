@@ -256,7 +256,8 @@ const styles = StyleSheet.create({
   card: {
     width: '92%',
     maxWidth: 480,
-    maxHeight: Platform.OS === 'web' ? '85dvh' : '85%',
+    height: Platform.OS === 'web' ? undefined : '82%',
+    maxHeight: Platform.OS === 'web' ? '85dvh' : '86%',
     borderRadius: 20,
     overflow: 'hidden',
     padding: 18,
@@ -293,9 +294,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   bodyScroll: {
-    flexShrink: 1,
+    flex: 1,
+    minHeight: 0,
   },
   bodyContent: {
+    flexGrow: 1,
     gap: 10,
     paddingBottom: 16,
   },

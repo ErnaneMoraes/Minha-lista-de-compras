@@ -1,11 +1,20 @@
-export const APP_VERSION = '1.4.0';
-export const APP_BUILD_TAG = '2026.12.01-clean-spending-unified-settings-and-photo-logs';
+export const APP_VERSION = '1.4.1';
+export const APP_BUILD_TAG = '2026.12.01-android-settings-modal-and-safe-area-compatibility';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.4.1, 1.5.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.4.2, 1.5.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.4.1',
+    date: '02/12/2026',
+    title: 'Configurações Corrigidas no Android e Espaçamento da Barra Inferior',
+    highlights: [
+      'Corrigida a abertura da janela de Configurações no aplicativo Android para exibir todas as opções com rolagem fluida.',
+      'Ajustado o espaçamento da barra inferior e dos rodapés no Android para que os botões de navegação do celular nunca cubram as abas ou totais.',
+    ],
+  },
   {
     version: '1.4.0',
     date: '01/12/2026',
