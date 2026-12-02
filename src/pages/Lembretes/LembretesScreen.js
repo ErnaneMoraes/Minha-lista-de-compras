@@ -19,6 +19,7 @@ import SaveButton from '../../../components/common/Buttons/SaveButton';
 import ConfirmModal from '../../../components/modals/ShoppingModals/ConfirmModal';
 import { useAppSettings } from '../../context/AppSettingsContext';
 import { getReminderOriginInfo } from '../../services/syncService';
+import { useWebBackHandler } from '../../utils/webHistoryManager';
 import {
   loadReminderLists,
   createReminderList,
@@ -206,6 +207,8 @@ export default function LembretesScreen({ navigation }) {
     setSelectionMode(false);
     setSelectedListIds([]);
   };
+
+  useWebBackHandler(selectionMode, handleExitSelectionMode);
 
   const handleSelectAllLists = () => {
     if (selectedListIds.length === reminderLists.length) {

@@ -15,6 +15,7 @@ import ListFormModal from '../../../components/modals/ShoppingModals/ListFormMod
 import ConfirmModal from '../../../components/modals/ShoppingModals/ConfirmModal';
 import { useAppSettings } from '../../context/AppSettingsContext';
 import { getListOriginInfo } from '../../services/syncService';
+import { useWebBackHandler } from '../../utils/webHistoryManager';
 import {
   loadLists,
   createList,
@@ -159,6 +160,8 @@ export default function ListasScreen({ navigation }) {
     setSelectionMode(false);
     setSelectedIds([]);
   };
+
+  useWebBackHandler(selectionMode, handleExitSelectionMode);
 
   const handleSelectAll = () => {
     const visibleIds = filteredLists.map((l) => l.id);

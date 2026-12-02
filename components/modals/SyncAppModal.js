@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 import jsQR from 'jsqr';
 import { WEB_TOUCH_SCROLL_STYLE } from '../StyleSheet/Styles';
+import { useWebBackHandler } from '../../src/utils/webHistoryManager';
 import ConfirmModal from './ShoppingModals/ConfirmModal';
 import PrivacyPolicyModal from './PrivacyPolicyModal';
 import { useAppSettings } from '../../src/context/AppSettingsContext';
@@ -195,6 +196,15 @@ export default function SyncAppModal({ visible, onClose }) {
   const [showPrivacyDetails, setShowPrivacyDetails] = useState(false);
   const [connectionSuccessModal, setConnectionSuccessModal] = useState(null);
   const [showDevicesListModal, setShowDevicesListModal] = useState(false);
+
+  useWebBackHandler(visible, () => onClose?.());
+  useWebBackHandler(showScanner, () => setShowScanner(false));
+  useWebBackHandler(showDevicesListModal, () => setShowDevicesListModal(false));
+  useWebBackHandler(Boolean(connectionSuccessModal), () => {
+    setConnectionSuccessModal(null);
+    onClose?.();
+    closeSettings?.();
+  });
 
   const webVideoRef = useRef(null);
   const webCanvasRef = useRef(null);

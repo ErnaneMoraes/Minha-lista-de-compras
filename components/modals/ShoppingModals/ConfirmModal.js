@@ -5,6 +5,7 @@ import ModalStyle from '../../StyleSheet/ModalStyle';
 import CancelButton from '../../common/Buttons/CancelButton';
 import DeleteButton from '../../common/Buttons/DeleteButton';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
+import { useWebBackHandler } from '../../../src/utils/webHistoryManager';
 
 export default function ConfirmModal({
   visible,
@@ -17,6 +18,7 @@ export default function ConfirmModal({
   onConfirm,
 }) {
   const { colors, radiusCard, radiusButton, borderWidth } = useAppSettings();
+  useWebBackHandler(visible, () => onCancel?.());
 
   return (
     <Modal

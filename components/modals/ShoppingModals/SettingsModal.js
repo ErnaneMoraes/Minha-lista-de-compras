@@ -20,6 +20,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { FontAwesome6 } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WEB_TOUCH_SCROLL_STYLE } from '../../StyleSheet/Styles';
+import { useWebBackHandler } from '../../../src/utils/webHistoryManager';
 import ConfirmModal from './ConfirmModal';
 import SyncAppModal from '../SyncAppModal';
 import PrivacyPolicyModal from '../PrivacyPolicyModal';
@@ -180,6 +181,13 @@ export default function SettingsModal({
   const [showEanScannerModal, setShowEanScannerModal] = useState(false);
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const eanScannerLockRef = useRef(false);
+
+  useWebBackHandler(isSettingsVisible, closeSettings);
+  useWebBackHandler(showFullScreenLogs, () => setShowFullScreenLogs(false));
+  useWebBackHandler(showEanScannerModal, () => setShowEanScannerModal(false));
+  useWebBackHandler(isHelpModalVisible, () => setIsHelpModalVisible(false));
+  useWebBackHandler(isAboutModalVisible, () => setIsAboutModalVisible(false));
+  useWebBackHandler(isSupportModalVisible, () => setIsSupportModalVisible(false));
 
   const refreshPhotoStats = () => {
     loadLists()

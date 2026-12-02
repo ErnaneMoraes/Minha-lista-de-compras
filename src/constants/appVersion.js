@@ -1,11 +1,22 @@
-export const APP_VERSION = '1.2.9';
-export const APP_BUILD_TAG = '2026.12.01-steady-keyboard-no-autofill-blue-favicon';
+export const APP_VERSION = '1.3.0';
+export const APP_BUILD_TAG = '2026.12.01-web-back-nav-reminder-voice-and-blue-cart-icon';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.2.10, 1.3.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.3.1, 1.4.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.3.0',
+    date: '01/12/2026',
+    title: 'Botão Voltar na Web, Microfone nos Lembretes e Ícone do Carrinho Azul',
+    highlights: [
+      'Suporte completo ao botão e gesto de voltar do celular e do navegador na versão Web: fecha janelas abertas primeiro, depois sai da seleção, volta das listas para o início e retorna para Minhas Compras antes de sair do site.',
+      'Corrigida falha inesperada ao abrir listas de lembretes.',
+      'Botão de microfone restaurado na barra de adição rápida dos lembretes para ditar itens por voz sem perder o ritmo de digitação.',
+      'Restaurado o desenho original do carrinho de compras no ícone do app e do navegador, agora com fundo azul.',
+    ],
+  },
   {
     version: '1.2.9',
     date: '01/12/2026',

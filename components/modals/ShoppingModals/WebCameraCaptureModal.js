@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
+import { useWebBackHandler } from '../../../src/utils/webHistoryManager';
 import WebImageCropperModal from '../WebImageCropperModal';
 
 const FRAME_GUIDE_COLOR = '#22C55E';
@@ -54,6 +55,7 @@ export default function WebCameraCaptureModal({
   onConfirmImage,
 }) {
   const { colors, typography, saveTagPhotos, tagCloudConsent } = useAppSettings();
+  useWebBackHandler(visible, () => onClose?.());
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);

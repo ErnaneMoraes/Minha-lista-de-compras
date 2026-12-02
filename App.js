@@ -29,6 +29,10 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { FontAwesome6 } from '@expo/vector-icons';
 import { AppColors } from './components/StyleSheet/Colors';
 import {
+  initWebHistoryRoot,
+  useWebBackHandler,
+} from './src/utils/webHistoryManager';
+import {
   HeaderIconButton,
   HeaderSyncButton,
 } from './components/common/HeaderActionButtons';
@@ -279,6 +283,50 @@ function RootNavigator() {
     }
   }, [navigationRef]);
 
+  const [webNavState, setWebNavState] = useState({
+    canGoBack: false,
+    activeTab: 'MinhasComprasTab',
+  });
+
+  useEffect(() => {
+    initWebHistoryRoot();
+  }, []);
+
+  const syncWebNavState = useCallback(() => {
+    if (!navigationRef.isReady()) return;
+    const rootState = navigationRef.getRootState();
+    const canGoBack = Boolean(rootState && rootState.index > 0);
+    let activeTab = 'MinhasComprasTab';
+    const homeRoute = rootState?.routes?.[0];
+    if (homeRoute?.state?.routes && typeof homeRoute.state.index === 'number') {
+      activeTab =
+        homeRoute.state.routes[homeRoute.state.index]?.name ||
+        'MinhasComprasTab';
+    }
+    setWebNavState((prev) =>
+      prev.canGoBack === canGoBack && prev.activeTab === activeTab
+        ? prev
+        : { canGoBack, activeTab }
+    );
+  }, [navigationRef]);
+
+  // Priority 4: Secondary bottom tabs return to MinhasComprasTab before exiting app
+  useWebBackHandler(
+    !webNavState.canGoBack && webNavState.activeTab !== 'MinhasComprasTab',
+    () => {
+      if (navigationRef.isReady()) {
+        navigationRef.navigate('HomeTabs', { screen: 'MinhasComprasTab' });
+      }
+    }
+  );
+
+  // Priority 3: Stack detail screens (ListaDetalhes, LembreteDetalhes, Galeria, etc.)
+  useWebBackHandler(webNavState.canGoBack, () => {
+    if (navigationRef.isReady() && navigationRef.canGoBack()) {
+      navigationRef.goBack();
+    }
+  });
+
   const handleResetToHome = useCallback(() => {
     if (navigationRef.isReady()) {
       navigationRef.reset({
@@ -521,7 +569,12 @@ function RootNavigator() {
   return wrapWebViewport(
     <>
       <StatusBar style="light" />
-      <NavigationContainer ref={navigationRef} theme={navTheme}>
+      <NavigationContainer
+        ref={navigationRef}
+        theme={navTheme}
+        onReady={syncWebNavState}
+        onStateChange={syncWebNavState}
+      >
         <Stack.Navigator
           initialRouteName="HomeTabs"
           screenOptions={{

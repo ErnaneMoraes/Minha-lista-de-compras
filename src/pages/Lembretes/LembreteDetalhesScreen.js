@@ -9,6 +9,7 @@ import {
   StyleSheet,
   ActivityIndicator,
   Platform,
+  Alert,
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +27,12 @@ import {
 } from '../../../components/common/HeaderActionButtons';
 import { useAppSettings } from '../../context/AppSettingsContext';
 import { getReminderOriginInfo } from '../../services/syncService';
+import {
+  startVoiceNameDictation,
+  stopVoiceNameDictation,
+  abortVoiceNameDictation,
+  formatTranscribedProductName,
+} from '../../services/voiceInputService';
 import {
   getReminderListById,
   renameReminderList,
@@ -258,6 +265,8 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
   const [isLoading, setIsLoading] = useState(true);
   const [searchText, setSearchText] = useState('');
   const [quickAddText, setQuickAddText] = useState('');
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const [voiceFeedback, setVoiceFeedback] = useState('');
   const quickAddInputRef = useRef(null);
 
   const [isRenameModalVisible, setIsRenameModalVisible] = useState(false);
@@ -285,6 +294,76 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
     const unsubscribe = navigation.addListener('focus', loadReminderList);
     return unsubscribe;
   }, [navigation, loadReminderList, dataVersion]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = quickAddInputRef.current;
+    if (node && typeof node.setAttribute === 'function') {
+      node.setAttribute('autocomplete', 'new-password');
+      node.setAttribute('data-lpignore', 'true');
+      node.setAttribute('data-form-type', 'other');
+      node.setAttribute('name', 'reminder_quick_entry_no_autofill');
+    }
+  }, [reminderList?.id, isLoading]);
+
+  useEffect(() => {
+    return () => {
+      abortVoiceNameDictation();
+    };
+  }, []);
+
+  const handleToggleQuickVoice = useCallback(async () => {
+    if (isListeningVoice) {
+      stopVoiceNameDictation();
+      setIsListeningVoice(false);
+      return;
+    }
+
+    setVoiceFeedback('');
+    const { started } = await startVoiceNameDictation({
+      onStart: () => {
+        setIsListeningVoice(true);
+        setVoiceFeedback('');
+      },
+      onInterimResult: (partialText) => {
+        const formatted = formatTranscribedProductName(partialText);
+        if (formatted) {
+          setQuickAddText(formatted);
+        }
+      },
+      onFinalResult: (finalText) => {
+        const formatted = formatTranscribedProductName(finalText);
+        if (formatted) {
+          setQuickAddText(formatted);
+        }
+      },
+      onEnd: () => {
+        setIsListeningVoice(false);
+      },
+      onError: ({ code, message }) => {
+        setIsListeningVoice(false);
+        setVoiceFeedback(message || '');
+        if (
+          code === 'unavailable' ||
+          code === 'not-allowed' ||
+          code === 'service-not-allowed'
+        ) {
+          if (
+            Platform.OS === 'web' &&
+            typeof window !== 'undefined' &&
+            typeof window.alert === 'function'
+          ) {
+            window.alert(`Ditado por Voz\n\n${message}`);
+          } else {
+            Alert.alert('Ditado por Voz', message);
+          }
+        }
+      },
+    });
+    if (started) {
+      setIsListeningVoice(true);
+    }
+  }, [isListeningVoice]);
 
   const items = useMemo(
     () => (Array.isArray(reminderList?.items) ? reminderList.items : []),
@@ -535,17 +614,6 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
     summaryStats.totalUnits === 1 ? 'item' : 'itens'
   }`;
 
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const node = quickAddInputRef.current;
-    if (node && typeof node.setAttribute === 'function') {
-      node.setAttribute('autocomplete', 'new-password');
-      node.setAttribute('data-lpignore', 'true');
-      node.setAttribute('data-form-type', 'other');
-      node.setAttribute('name', 'reminder_quick_entry_no_autofill');
-    }
-  }, [reminderList?.id]);
-
   const handleQuickAddItem = async () => {
     if (!reminderList) return;
     const trimmed = String(quickAddText || '').trim();
@@ -701,6 +769,35 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
             accessibilityLabel="Digite o nome do lembrete para adicionar rapidamente"
           />
           <TouchableOpacity
+            onPress={handleToggleQuickVoice}
+            {...(Platform.OS === 'web'
+              ? { onMouseDown: (e) => e.preventDefault() }
+              : {})}
+            activeOpacity={0.8}
+            style={[
+              localStyles.quickMicBtn,
+              {
+                backgroundColor: isListeningVoice
+                  ? colors.dangerSoft
+                  : colors.surfaceMuted,
+                borderColor: isListeningVoice
+                  ? colors.logoutRed
+                  : colors.borderColor,
+              },
+            ]}
+            accessibilityLabel={
+              isListeningVoice
+                ? 'Parar ditado por voz'
+                : 'Ditar lembrete por voz'
+            }
+          >
+            <FontAwesome6
+              name={isListeningVoice ? 'stop' : 'microphone'}
+              size={14}
+              color={isListeningVoice ? colors.logoutRed : colors.principal}
+            />
+          </TouchableOpacity>
+          <TouchableOpacity
             onPress={handleQuickAddItem}
             {...(Platform.OS === 'web'
               ? { onMouseDown: (e) => e.preventDefault() }
@@ -728,6 +825,21 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
             </Text>
           </TouchableOpacity>
         </View>
+
+        {isListeningVoice || voiceFeedback ? (
+          <Text
+            style={[
+              localStyles.quickVoiceHint,
+              {
+                color: isListeningVoice ? colors.logoutRed : colors.textMuted,
+              },
+            ]}
+          >
+            {isListeningVoice
+              ? 'Ouvindo... fale o nome do lembrete'
+              : voiceFeedback}
+          </Text>
+        ) : null}
 
         {items.length > 0 ? (
           <View
@@ -954,6 +1066,21 @@ const localStyles = StyleSheet.create({
   quickAddBtnText: {
     fontSize: 13.5,
     fontWeight: '700',
+  },
+  quickMicBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickVoiceHint: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: -6,
+    marginBottom: 8,
+    marginLeft: 4,
   },
   backButton: {
     marginTop: 14,

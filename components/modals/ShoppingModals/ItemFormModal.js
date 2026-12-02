@@ -21,6 +21,7 @@ import CancelButton from '../../common/Buttons/CancelButton';
 import SaveButton from '../../common/Buttons/SaveButton';
 import TagPhotoPreviewModal from './TagPhotoPreviewModal';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
+import { useWebBackHandler } from '../../../src/utils/webHistoryManager';
 import { getTagPhotoUri } from '../../../src/services/tagPhotoStorage';
 import {
   startVoiceNameDictation,
@@ -254,6 +255,8 @@ export default function ItemFormModal({
     setVoiceFeedback('');
     onClose?.();
   };
+
+  useWebBackHandler(visible, handleCloseModal);
 
   const handleNameChange = (text) => {
     setName(text);

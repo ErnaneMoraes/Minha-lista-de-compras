@@ -17,6 +17,7 @@ import globalStyles from '../../StyleSheet/Styles';
 import CancelButton from '../../common/Buttons/CancelButton';
 import SaveButton from '../../common/Buttons/SaveButton';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
+import { useWebBackHandler } from '../../../src/utils/webHistoryManager';
 import {
   maskBRLInput,
   parseBRLInput,
@@ -41,6 +42,7 @@ export default function ListFormModal({
   onSubmit,
 }) {
   const { colors, darkMode } = useAppSettings();
+  useWebBackHandler(visible, () => onClose?.());
   const [name, setName] = useState('');
   const [budgetMasked, setBudgetMasked] = useState('');
   const [selectedDate, setSelectedDate] = useState(new Date());

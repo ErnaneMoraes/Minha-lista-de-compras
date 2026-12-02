@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { FontAwesome6 } from '@expo/vector-icons';
 import { useAppSettings } from '../../src/context/AppSettingsContext';
+import { useWebBackHandler } from '../../src/utils/webHistoryManager';
 
 export default function PrivacyPolicyModal({ visible, onClose }) {
   const {
@@ -20,6 +21,8 @@ export default function PrivacyPolicyModal({ visible, onClose }) {
     radiusButton,
     borderWidth,
   } = useAppSettings();
+
+  useWebBackHandler(visible, () => onClose?.());
 
   if (!visible) return null;
 
