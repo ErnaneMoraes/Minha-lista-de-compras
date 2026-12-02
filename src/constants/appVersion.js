@@ -1,11 +1,20 @@
-export const APP_VERSION = '1.3.0';
-export const APP_BUILD_TAG = '2026.12.01-web-back-nav-reminder-voice-and-blue-cart-icon';
+export const APP_VERSION = '1.3.1';
+export const APP_BUILD_TAG = '2026.12.01-reminder-icon-add-button-and-steady-keyboard';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.3.1, 1.4.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.3.2, 1.4.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.3.1',
+    date: '01/12/2026',
+    title: 'Botão Compacto + nos Lembretes e Teclado Estável no Enter',
+    highlights: [
+      'Botão compacto com ícone + na barra rápida dos lembretes, liberando mais espaço de digitação sem estourar a borda em telas estreitas.',
+      'Teclado mantido estável e aberto continuamente ao pressionar Enter ou tocar no botão +, sem fechar e reabrir entre lembretes seguidos.',
+    ],
+  },
   {
     version: '1.3.0',
     date: '01/12/2026',

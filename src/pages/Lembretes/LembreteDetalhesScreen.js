@@ -756,7 +756,8 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
             value={quickAddText}
             onChangeText={setQuickAddText}
             autoFocus={false}
-            returnKeyType="next"
+            returnKeyType="done"
+            blurOnSubmit={false}
             submitBehavior="submit"
             autoComplete="off"
             importantForAutofill="no"
@@ -765,7 +766,17 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
             spellCheck={false}
             inputMode="text"
             aria-autocomplete="none"
-            onSubmitEditing={handleQuickAddItem}
+            onKeyPress={(e) => {
+              if (Platform.OS === 'web' && e?.nativeEvent?.key === 'Enter') {
+                e.preventDefault?.();
+                handleQuickAddItem();
+              }
+            }}
+            onSubmitEditing={() => {
+              if (Platform.OS !== 'web') {
+                handleQuickAddItem();
+              }
+            }}
             accessibilityLabel="Digite o nome do lembrete para adicionar rapidamente"
           />
           <TouchableOpacity
@@ -808,21 +819,16 @@ export default function LembreteDetalhesScreen({ route, navigation }) {
               localStyles.quickAddBtn,
               {
                 backgroundColor: colors.principal,
-                borderRadius: radiusButton,
                 opacity: quickAddText.trim() ? 1 : 0.5,
               },
             ]}
             accessibilityLabel="Adicionar lembrete"
           >
-            <FontAwesome6 name="plus" size={14} color={colors.textoPrincipal} />
-            <Text
-              style={[
-                localStyles.quickAddBtnText,
-                { color: colors.textoPrincipal },
-              ]}
-            >
-              Adicionar
-            </Text>
+            <FontAwesome6
+              name="plus"
+              size={16}
+              color={colors.onPrimary || colors.textoPrincipal}
+            />
           </TouchableOpacity>
         </View>
 
@@ -1042,35 +1048,35 @@ const localStyles = StyleSheet.create({
     fontWeight: '700',
   },
   quickAddRow: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 12,
+    paddingLeft: 14,
     paddingRight: 6,
     paddingVertical: 5,
     marginBottom: 10,
-    gap: 8,
+    gap: 6,
   },
   quickAddInput: {
     flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
     minHeight: 40,
     fontSize: 14.5,
   },
   quickAddBtn: {
-    flexDirection: 'row',
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    minHeight: 38,
-  },
-  quickAddBtnText: {
-    fontSize: 13.5,
-    fontWeight: '700',
   },
   quickMicBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
+    flexShrink: 0,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
