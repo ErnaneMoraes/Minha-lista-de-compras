@@ -301,10 +301,8 @@ export default function AjudaScreen({ navigation }) {
               <Text style={{ fontWeight: 'bold', color: colors.textoEscuro }}>
                 Dica:{' '}
               </Text>
-              Em Configurações você também pode personalizar a aparência do
-              aplicativo escolhendo entre 8 temas exclusivos (incluindo Claro,
-              Noturno, AMOLED Escuro, Rose Quartz, Azul Oceano, Material You,
-              Neon Matrix e Cyberpunk Neon) ou montando seu tema Personalizado.
+              Em Configurações você também pode alternar a aparência do
+              aplicativo entre o tema Claro e o tema Escuro.
             </Text>
           </View>
         </View>

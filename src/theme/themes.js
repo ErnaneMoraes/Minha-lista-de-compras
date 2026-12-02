@@ -1,14 +1,6 @@
 export const THEME_IDS = {
   MATERIAL_YOU: 'materialYou',
   MATERIAL_YOU_DARK: 'materialYouDark',
-  MATRIX_NEON: 'matrixNeon',
-};
-
-const SHARP_TECH_SHAPE = {
-  radiusCard: 4,
-  radiusButton: 4,
-  radiusInput: 3,
-  borderWidth: 1.5,
 };
 
 const MATERIAL_YOU_SHAPE = {
@@ -187,64 +179,20 @@ export const THEMES = {
       budgetDangerText: '#F6AEA9',
     },
   }),
-
-  [THEME_IDS.MATRIX_NEON]: buildTheme({
-    id: THEME_IDS.MATRIX_NEON,
-    name: 'Matrix Neon',
-    subtitle: 'Alto contraste escuro verde fósforo e linhas retas',
-    isDark: true,
-    previewBg: '#050A06',
-    previewPrimary: '#00FF41',
-    shape: SHARP_TECH_SHAPE,
-    palette: {
-      principal: '#00C853',
-      primary: '#0B3D1A',
-      headerBg: '#0B3D1A',
-      headerText: '#FFFFFF',
-      verdePrincipal: '#00E676',
-      verdeSuave: '#0D2E16',
-      badgeText: '#00FF41',
-      success: '#00FF41',
-      accent: '#00FF41',
-      accentSoft: '#0D2E16',
-      warning: '#FACC15',
-      warningSoft: '#332C08',
-      warningText: '#FEF08A',
-      background: '#050A06',
-      card: '#0B170E',
-      surfaceMuted: '#112416',
-      textoPrincipal: '#FFFFFF',
-      textoClaro: '#E6FFE9',
-      textoEscuro: '#E6FFE9',
-      darkText: '#E6FFE9',
-      textMuted: '#7DB88B',
-      inputBackground: '#0E1F13',
-      borderColor: '#1E592C',
-      disabledBackground: '#1C3622',
-      logoutRed: '#FF5252',
-      dangerSoft: '#3A1115',
-      dangerText: '#FF8A80',
-      budgetWarningBg: '#332C08',
-      budgetWarningBorder: '#FACC15',
-      budgetWarningText: '#FEF08A',
-      budgetDangerBg: '#3A1115',
-      budgetDangerBorder: '#FF5252',
-      budgetDangerText: '#FF8A80',
-    },
-  }),
 };
 
 export const THEME_LIST = [
   THEMES[THEME_IDS.MATERIAL_YOU],
   THEMES[THEME_IDS.MATERIAL_YOU_DARK],
-  THEMES[THEME_IDS.MATRIX_NEON],
 ];
 
 const LEGACY_THEME_ID_MAP = {
   google_maps: THEME_IDS.MATERIAL_YOU,
   material_you: THEME_IDS.MATERIAL_YOU,
   material_you_dark: THEME_IDS.MATERIAL_YOU_DARK,
-  neon_matrix: THEME_IDS.MATRIX_NEON,
+  matrixNeon: THEME_IDS.MATERIAL_YOU_DARK,
+  matrix: THEME_IDS.MATERIAL_YOU_DARK,
+  neon_matrix: THEME_IDS.MATERIAL_YOU_DARK,
 };
 
 export function normalizeThemeId(themeId) {

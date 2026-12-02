@@ -5,7 +5,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Switch,
   StyleSheet,
   ScrollView,
   ActivityIndicator,
@@ -26,7 +25,6 @@ import SyncAppModal from '../SyncAppModal';
 import PrivacyPolicyModal from '../PrivacyPolicyModal';
 import AjudaModal from '../AjudaModal';
 import SobreModal from '../SobreModal';
-import SuporteModal from '../SuporteModal';
 import WebCameraCaptureModal from './WebCameraCaptureModal';
 import { useAppSettings } from '../../../src/context/AppSettingsContext';
 import {
@@ -38,13 +36,12 @@ import {
   formatDateBR,
   loadLists,
   loadReminderLists,
-  removeAllTagPhotos,
-  deleteAllShoppingLists,
-  deleteAllReminderLists,
   deleteAllAppData,
 } from '../../../src/storage/shoppingStorage';
 import {
   RETENTION_DAY_OPTIONS,
+  TAG_PHOTOS_DIR,
+  exportTagPhotosAsBase64Map,
   getTagPhotosStorageStats,
   purgeAllCloudTagPhotosForDevice,
 } from '../../../src/services/tagPhotoStorage';
@@ -128,7 +125,6 @@ export default function SettingsModal({
     tagCloudConsent,
     autoDeleteTagPhotos,
     tagPhotoRetentionDays,
-    simplifiedItemForm,
     colors,
     cardShadow,
     typography,
@@ -142,18 +138,16 @@ export default function SettingsModal({
     setThemeId,
     updatePhotoSettings,
     setTagCloudConsent,
-    setSimplifiedItemForm,
     notifyDataRestored,
     closeSettings,
     openSyncModal,
     closeSyncModal,
   } = useAppSettings();
 
-  const [expandedSection, setExpandedSection] = useState(null); // null | 'themes' | 'photos' | 'backup' | 'support'
+  const [expandedSection, setExpandedSection] = useState(null); // null | 'themes' | 'photos' | 'backup' | 'support_diag' | 'about_privacy'
   const [isPrivacyModalVisible, setIsPrivacyModalVisible] = useState(false);
   const [isHelpModalVisible, setIsHelpModalVisible] = useState(false);
   const [isAboutModalVisible, setIsAboutModalVisible] = useState(false);
-  const [isSupportModalVisible, setIsSupportModalVisible] = useState(false);
   const [photoStats, setPhotoStats] = useState({
     count: 0,
     totalBytes: 0,
@@ -187,7 +181,6 @@ export default function SettingsModal({
   useWebBackHandler(showEanScannerModal, () => setShowEanScannerModal(false));
   useWebBackHandler(isHelpModalVisible, () => setIsHelpModalVisible(false));
   useWebBackHandler(isAboutModalVisible, () => setIsAboutModalVisible(false));
-  useWebBackHandler(isSupportModalVisible, () => setIsSupportModalVisible(false));
 
   const refreshPhotoStats = () => {
     loadLists()
@@ -329,10 +322,136 @@ export default function SettingsModal({
           ? formatDiagnosticLogsAsText(chronologicalLogs)
           : 'Nenhum registro de diagnóstico encontrado.';
 
+      const safeLists = Array.isArray(currentLists) ? currentLists : [];
+      const safeReminders = Array.isArray(currentReminders)
+        ? currentReminders
+        : [];
+
+      // Collect all captured/attached tag photos from lists + local storage
+      const photoRecords = [];
+      const seenPhotoKeys = new Set();
+
+      for (const list of safeLists) {
+        const items = Array.isArray(list?.items) ? list.items : [];
+        for (const item of items) {
+          const hasPhoto = Boolean(
+            item?.photoFilename ||
+              item?.tagPhotoUrl ||
+              item?.tagPhotoPath ||
+              item?.photoUri
+          );
+          if (!hasPhoto) continue;
+          const derivedFilename =
+            item.photoFilename ||
+            (item.tagPhotoPath
+              ? String(item.tagPhotoPath).split('/').pop()
+              : null) ||
+            `foto_item_${photoRecords.length + 1}.jpg`;
+          const key =
+            derivedFilename || item.tagPhotoPath || item.tagPhotoUrl || item.photoUri;
+          if (!key || seenPhotoKeys.has(key)) continue;
+          seenPhotoKeys.add(key);
+          photoRecords.push({
+            photoFilename: derivedFilename,
+            tagPhotoUrl: item.tagPhotoUrl || null,
+            tagPhotoPath: item.tagPhotoPath || null,
+            photoUri: item.photoUri || null,
+            listName: list?.name || 'Lista sem nome',
+            itemName: item?.name || 'Produto sem nome',
+            barcode: item?.barcode || item?.ean || '',
+            price: item?.price ?? item?.precoUnitario ?? '',
+            category: item?.category || '',
+          });
+        }
+      }
+
+      if (Platform.OS !== 'web' && TAG_PHOTOS_DIR) {
+        try {
+          const dirInfo = await LegacyFileSystem.getInfoAsync(TAG_PHOTOS_DIR);
+          if (dirInfo.exists && dirInfo.isDirectory) {
+            const files = await LegacyFileSystem.readDirectoryAsync(TAG_PHOTOS_DIR);
+            for (const f of files) {
+              if (/^tag_.*\.(jpe?g|png|webp)$/i.test(f) && !seenPhotoKeys.has(f)) {
+                seenPhotoKeys.add(f);
+                photoRecords.push({
+                  photoFilename: f,
+                  tagPhotoUrl: null,
+                  tagPhotoPath: null,
+                  photoUri: null,
+                  listName: 'Armazenamento Local',
+                  itemName: f,
+                  barcode: '',
+                  price: '',
+                  category: '',
+                });
+              }
+            }
+          }
+        } catch {
+          // ignore local directory scan errors
+        }
+      }
+
+      const photosBase64Map =
+        photoRecords.length > 0
+          ? await exportTagPhotosAsBase64Map(photoRecords).catch(() => ({}))
+          : {};
+
+      const photoMarkdownBlocks = [];
+      let embeddedPhotoCount = 0;
+
+      if (photoRecords.length === 0) {
+        photoMarkdownBlocks.push('Nenhuma foto de etiqueta registrada.');
+      } else {
+        photoRecords.forEach((rec, index) => {
+          const safeAlt = String(rec.itemName || rec.photoFilename || `Foto ${index + 1}`)
+            .replace(/[\[\]\r\n]/g, ' ')
+            .trim();
+          const b64 = rec.photoFilename
+            ? photosBase64Map[rec.photoFilename] ||
+              photosBase64Map[String(rec.photoFilename).split('/').pop()]
+            : null;
+
+          const lines = [
+            `### Foto ${index + 1} — ${safeAlt}`,
+            `- **Lista:** ${rec.listName}`,
+            `- **Produto:** ${rec.itemName}`,
+          ];
+          if (rec.barcode) lines.push(`- **Código de Barras:** ${rec.barcode}`);
+          if (rec.price !== '' && rec.price !== null && rec.price !== undefined) {
+            lines.push(`- **Preço registrado:** R$ ${Number(rec.price).toFixed(2)}`);
+          }
+          if (rec.category) lines.push(`- **Categoria:** ${rec.category}`);
+          if (rec.photoFilename) lines.push(`- **Arquivo:** \`${rec.photoFilename}\``);
+          if (rec.tagPhotoUrl) lines.push(`- **URL na Nuvem:** ${rec.tagPhotoUrl}`);
+
+          if (b64) {
+            lines.push('', `![${safeAlt}](data:image/jpeg;base64,${b64})`);
+            embeddedPhotoCount += 1;
+          } else if (
+            rec.tagPhotoUrl &&
+            /^https?:\/\/|^data:image\//i.test(String(rec.tagPhotoUrl))
+          ) {
+            lines.push('', `![${safeAlt}](${rec.tagPhotoUrl})`);
+            embeddedPhotoCount += 1;
+          } else if (
+            rec.photoUri &&
+            /^data:image\//i.test(String(rec.photoUri))
+          ) {
+            lines.push('', `![${safeAlt}](${rec.photoUri})`);
+            embeddedPhotoCount += 1;
+          } else {
+            lines.push('', '_Imagem indisponível para incorporação direta._');
+          }
+
+          photoMarkdownBlocks.push(lines.join('\n'));
+        });
+      }
+
       const jsonExport = JSON.stringify(
         {
-          shoppingLists: Array.isArray(currentLists) ? currentLists : [],
-          reminders: Array.isArray(currentReminders) ? currentReminders : [],
+          shoppingLists: safeLists,
+          reminders: safeReminders,
         },
         null,
         2
@@ -344,12 +463,17 @@ export default function SettingsModal({
         `- **Data/Hora:** ${dd}/${mm}/${yyyy} ${hh}:${min}:${sec}`,
         `- **Versão:** v${APP_VERSION} (${APP_BUILD_TAG})`,
         `- **Ambiente:** ${formatDeviceContextLine()}`,
+        `- **Fotos incorporadas:** ${embeddedPhotoCount}`,
         '',
         '## Logs de Diagnóstico Técnico',
         '',
         '```text',
         logsText,
         '```',
+        '',
+        `## Fotos das Etiquetas (${photoRecords.length})`,
+        '',
+        photoMarkdownBlocks.join('\n\n'),
         '',
         '## Dados de Listas e Lembretes (JSON)',
         '',
@@ -359,6 +483,11 @@ export default function SettingsModal({
         '',
       ].join('\n');
 
+      const photoSummaryText =
+        embeddedPhotoCount > 0
+          ? `, ${embeddedPhotoCount} ${embeddedPhotoCount === 1 ? 'foto' : 'fotos'}`
+          : '';
+
       if (Platform.OS === 'web') {
         const blob = new Blob([markdownContent], {
           type: 'text/markdown;charset=utf-8',
@@ -366,7 +495,7 @@ export default function SettingsModal({
         triggerWebFileDownload(blob, fileName);
         setDiagZipFeedback({
           type: 'success',
-          text: `Arquivo "${fileName}" baixado (${chronologicalLogs.length} registros).`,
+          text: `Arquivo "${fileName}" baixado (${chronologicalLogs.length} registros${photoSummaryText}).`,
         });
       } else {
         const mdUri = `${LegacyFileSystem.cacheDirectory}${fileName}`;
@@ -383,12 +512,12 @@ export default function SettingsModal({
         }
         await Sharing.shareAsync(mdUri, {
           mimeType: 'text/markdown',
-          dialogTitle: 'Exportar Diagnóstico Técnico (.md)',
+          dialogTitle: 'Exportar Relatório de Diagnóstico (.md)',
           UTI: 'net.daringfireball.markdown',
         });
         setDiagZipFeedback({
           type: 'success',
-          text: `Arquivo .md gerado com ${chronologicalLogs.length} registros.`,
+          text: `Relatório .md gerado (${chronologicalLogs.length} registros${photoSummaryText}).`,
         });
       }
     } catch (err) {
@@ -772,59 +901,22 @@ export default function SettingsModal({
   };
 
   const isThemesExpanded = expandedSection === 'themes';
-  const isItemFormExpanded = expandedSection === 'item_form';
   const isPhotosExpanded = expandedSection === 'photos';
   const isBackupExpanded = expandedSection === 'backup';
-  const isDeleteExpanded = expandedSection === 'delete';
-  const isSupportExpanded = expandedSection === 'support';
-  const isApiLogsExpanded = expandedSection === 'api_logs';
+  const isSupportDiagExpanded = expandedSection === 'support_diag';
+  const isAboutPrivacyExpanded = expandedSection === 'about_privacy';
 
   const photoCountLabel = `${photoStats.count} ${
     photoStats.count === 1 ? 'foto' : 'fotos'
   } • ${photoStats.formattedSize}`;
 
   const getDeleteModalConfig = () => {
-    if (pendingDeleteAction === 'photos') {
+    if (pendingDeleteAction) {
       return {
-        title: 'Excluir Todas as Fotos das Etiquetas',
-        message: `Deseja apagar permanentemente todas as fotos das etiquetas (${photoCountLabel})? Esta ação não pode ser desfeita. Recomendamos fazer um backup antes de continuar para não perder seus registros.`,
-        confirmLabel: 'Excluir Fotos',
-        showBackupBefore: true,
-      };
-    }
-    if (pendingDeleteAction === 'lists') {
-      return {
-        title: 'Excluir Todas as Listas de Compras',
+        title: 'Excluir Todos os Dados',
         message:
-          'Deseja apagar permanentemente todas as listas de compras (em aberto e finalizadas), o histórico de gastos e as fotos vinculadas? Esta ação não pode ser desfeita. Recomendamos fazer um backup antes de continuar para não perder seus registros.',
-        confirmLabel: 'Excluir Listas',
-        showBackupBefore: true,
-      };
-    }
-    if (pendingDeleteAction === 'reminders') {
-      return {
-        title: 'Excluir Todas as Listas de Lembretes',
-        message:
-          'Deseja apagar permanentemente todas as suas listas de lembretes reutilizáveis? Esta ação não pode ser desfeita.',
-        confirmLabel: 'Excluir Lembretes',
-        showBackupBefore: false,
-      };
-    }
-    if (pendingDeleteAction === 'all') {
-      return {
-        title: 'Apagar Apenas Dados Deste Aparelho',
-        message:
-          'Deseja apagar todas as listas de compras, histórico de gastos, lembretes, fotos locais e configurações deste aparelho? Esta ação não pode ser desfeita. Recomendamos fazer um backup antes de continuar.',
-        confirmLabel: 'Apagar do Aparelho',
-        showBackupBefore: true,
-      };
-    }
-    if (pendingDeleteAction === 'all_cloud') {
-      return {
-        title: 'Apagar Todos os Meus Dados (Aparelho + Nuvem)',
-        message:
-          'Deseja apagar permanentemente todas as suas listas, lembretes, fotos das etiquetas enviadas por este aparelho na nuvem e encerrar a sincronização? Esta ação não pode ser desfeita.',
-        confirmLabel: 'Apagar Tudo',
+          'Deseja apagar permanentemente todas as listas de compras, histórico de gastos, lembretes, fotos das etiquetas, cache e encerrar a sincronização? Esta ação não pode ser desfeita. Recomendamos fazer um backup antes de continuar.',
+        confirmLabel: 'Excluir Tudo',
         showBackupBefore: true,
       };
     }
@@ -837,73 +929,44 @@ export default function SettingsModal({
     setChainedDeleteAction(null);
     setShowPostBackupDeleteConfirm(false);
     try {
-      let msg = 'Dados excluídos com sucesso!';
-      let navigateHome = false;
-
-      if (action === 'photos') {
-        await removeAllTagPhotos();
-        setPhotoStats({ count: 0, totalBytes: 0, formattedSize: '0 KB' });
-        msg = 'Todas as fotos das etiquetas foram excluídas com sucesso!';
-      } else if (action === 'lists') {
-        await deleteAllShoppingLists();
-        setPhotoStats({ count: 0, totalBytes: 0, formattedSize: '0 KB' });
-        msg =
-          'Todas as listas de compras, histórico e fotos vinculadas foram excluídos com sucesso!';
-      } else if (action === 'reminders') {
-        await deleteAllReminderLists();
-        msg = 'Todas as listas de lembretes foram excluídas com sucesso!';
-      } else if (action === 'all') {
-        await Promise.all([
-          deleteAllAppData(),
-          clearApiDiagnosticLogs(),
-          clearProductLookupCache(),
-        ]);
-        setApiLogs([]);
-        setPhotoStats({ count: 0, totalBytes: 0, formattedSize: '0 KB' });
-        msg =
-          'Todos os dados deste aparelho foram apagados com sucesso! Você voltará para a tela inicial.';
-        navigateHome = true;
-      } else if (action === 'all_cloud') {
-        const deviceId = await getOrCreateDeviceId();
-        const existingLists = await loadLists().catch(() => []);
-        const photoRefs = [];
-        existingLists.forEach((l) => {
-          (l?.items || []).forEach((it) => {
-            if (it?.photoFilename || it?.tagPhotoPath || it?.tagPhotoUrl) {
-              photoRefs.push({
-                photoFilename: it.photoFilename || null,
-                tagPhotoPath: it.tagPhotoPath || null,
-                tagPhotoUrl: it.tagPhotoUrl || null,
-              });
-            }
-          });
-        });
-
-        await purgeSyncRoomOnFullErase();
-        await purgeAllCloudTagPhotosForDevice(deviceId, photoRefs);
-        await Promise.all([
-          deleteAllAppData(),
-          clearApiDiagnosticLogs(),
-          clearProductLookupCache(),
-        ]);
-        await AsyncStorage.clear().catch(() => {});
-        if (
-          Platform.OS === 'web' &&
-          typeof window !== 'undefined' &&
-          window.localStorage
-        ) {
-          try {
-            window.localStorage.clear();
-          } catch {
-            // ignore storage errors
+      const deviceId = await getOrCreateDeviceId();
+      const existingLists = await loadLists().catch(() => []);
+      const photoRefs = [];
+      existingLists.forEach((l) => {
+        (l?.items || []).forEach((it) => {
+          if (it?.photoFilename || it?.tagPhotoPath || it?.tagPhotoUrl) {
+            photoRefs.push({
+              photoFilename: it.photoFilename || null,
+              tagPhotoPath: it.tagPhotoPath || null,
+              tagPhotoUrl: it.tagPhotoUrl || null,
+            });
           }
+        });
+      });
+
+      await purgeSyncRoomOnFullErase();
+      await purgeAllCloudTagPhotosForDevice(deviceId, photoRefs);
+      await Promise.all([
+        deleteAllAppData(),
+        clearApiDiagnosticLogs(),
+        clearProductLookupCache(),
+      ]);
+      await AsyncStorage.clear().catch(() => {});
+      if (
+        Platform.OS === 'web' &&
+        typeof window !== 'undefined' &&
+        window.localStorage
+      ) {
+        try {
+          window.localStorage.clear();
+        } catch {
+          // ignore storage errors
         }
-        setApiLogs([]);
-        setPhotoStats({ count: 0, totalBytes: 0, formattedSize: '0 KB' });
-        msg =
-          'Todos os seus dados locais e da nuvem foram apagados com sucesso.';
-        navigateHome = true;
       }
+      setApiLogs([]);
+      setPhotoStats({ count: 0, totalBytes: 0, formattedSize: '0 KB' });
+      const msg =
+        'Todos os seus dados locais e sincronizados foram excluídos com sucesso.';
 
       setDeleteFeedback(msg);
       notifyDataRestored();
@@ -911,7 +974,7 @@ export default function SettingsModal({
       setDeleteSuccessModal({
         title: 'Dados excluídos com sucesso!',
         message: msg,
-        navigateHome,
+        navigateHome: true,
       });
     } catch (err) {
       console.error('Erro ao excluir dados:', err);
@@ -1805,125 +1868,6 @@ export default function SettingsModal({
               ) : null}
             </View>
 
-            {/* 1b. ACCORDION: CADASTRO DE ITENS */}
-            <View
-              style={[
-                styles.accordionCard,
-                {
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: isItemFormExpanded
-                    ? colors.principal
-                    : colors.borderColor,
-                  borderRadius: radiusCard,
-                  borderWidth,
-                },
-              ]}
-            >
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => toggleSection('item_form')}
-                style={styles.accordionHeader}
-                accessibilityLabel="Expandir ou recolher Cadastro de Itens"
-              >
-                <View
-                  style={[
-                    styles.accordionIconWrap,
-                    {
-                      backgroundColor: colors.verdeSuave,
-                      borderRadius: Math.min(12, radiusButton),
-                    },
-                  ]}
-                >
-                  <FontAwesome6
-                    name="list-check"
-                    size={15}
-                    color={colors.badgeText || colors.principal}
-                  />
-                </View>
-                <View style={{ flex: 1, marginRight: 8 }}>
-                  <Text
-                    style={[
-                      styles.accordionTitle,
-                      { color: colors.textoEscuro },
-                    ]}
-                  >
-                    Cadastro de Itens
-                  </Text>
-                  <Text
-                    style={[
-                      styles.accordionSubtitle,
-                      { color: colors.textMuted },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {simplifiedItemForm
-                      ? 'Modo Simplificado por padrão'
-                      : 'Modo Completo por padrão'}
-                  </Text>
-                </View>
-                <FontAwesome6
-                  name={isItemFormExpanded ? 'chevron-up' : 'chevron-down'}
-                  size={14}
-                  color={colors.textMuted}
-                />
-              </TouchableOpacity>
-
-              {isItemFormExpanded ? (
-                <View
-                  style={[
-                    styles.accordionBody,
-                    { borderTopColor: colors.borderColor },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.switchSettingCard,
-                      {
-                        backgroundColor: colors.card,
-                        borderColor: colors.borderColor,
-                        borderRadius: Math.min(12, radiusCard),
-                        borderWidth,
-                      },
-                    ]}
-                  >
-                    <View style={{ flex: 1, marginRight: 12 }}>
-                      <Text
-                        style={[
-                          styles.switchSettingTitle,
-                          { color: colors.textoEscuro },
-                        ]}
-                      >
-                        Modo simplificado no cadastro de itens
-                      </Text>
-                      <Text
-                        style={[
-                          styles.switchSettingDesc,
-                          { color: colors.textMuted },
-                        ]}
-                      >
-                        Exibe apenas Nome, Quantidade e Preço por padrão
-                        (desative para abrir sempre no Modo Completo)
-                      </Text>
-                    </View>
-                    <Switch
-                      value={Boolean(simplifiedItemForm)}
-                      onValueChange={(val) => setSimplifiedItemForm(val)}
-                      trackColor={{
-                        false: colors.disabledBackground || colors.borderColor,
-                        true: colors.verdeSuave,
-                      }}
-                      thumbColor={
-                        simplifiedItemForm
-                          ? colors.principal
-                          : colors.textMuted
-                      }
-                      accessibilityLabel="Modo simplificado no cadastro de itens"
-                    />
-                  </View>
-                </View>
-              ) : null}
-            </View>
-
             {/* 2. ACCORDION: CÂMERA E FOTOS DAS ETIQUETAS */}
             <View
               style={[
@@ -2074,40 +2018,12 @@ export default function SettingsModal({
                   <Text
                     style={[
                       styles.switchSettingDesc,
-                      { color: colors.textMuted, marginBottom: 6 },
+                      { color: colors.textMuted, marginBottom: 10 },
                     ]}
                   >
-                    Fotos autorizadas são salvas na nuvem e continuam guardadas
-                    lá mesmo após você apagá-las no app. Evite fotografar dados
-                    pessoais.
+                    Fotos autorizadas são salvas na nuvem para manter sua
+                    galeria sincronizada. Evite fotografar dados pessoais.
                   </Text>
-
-                  <TouchableOpacity
-                    activeOpacity={0.75}
-                    onPress={() => setIsPrivacyModalVisible(true)}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      alignSelf: 'flex-start',
-                      gap: 5,
-                      marginBottom: 12,
-                    }}
-                  >
-                    <FontAwesome6
-                      name="circle-info"
-                      size={12}
-                      color={colors.principal}
-                    />
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: '700',
-                        color: colors.principal,
-                      }}
-                    >
-                      Saiba mais sobre privacidade
-                    </Text>
-                  </TouchableOpacity>
 
                   {Platform.OS !== 'web' ? (
                     <>
@@ -2547,646 +2463,13 @@ export default function SettingsModal({
               ) : null}
             </View>
 
-            {/* 4. ACCORDION: EXCLUIR DADOS */}
+            {/* 4. ACCORDION UNIFICADO: CENTRAL DE SUPORTE E DIAGNÓSTICO */}
             <View
               style={[
                 styles.accordionCard,
                 {
                   backgroundColor: colors.surfaceMuted,
-                  borderColor: isDeleteExpanded
-                    ? colors.logoutRed
-                    : colors.borderColor,
-                  borderRadius: radiusCard,
-                  borderWidth,
-                },
-              ]}
-            >
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => toggleSection('delete')}
-                style={styles.accordionHeader}
-                accessibilityLabel="Expandir ou recolher Excluir Dados"
-              >
-                <View
-                  style={[
-                    styles.accordionIconWrap,
-                    {
-                      backgroundColor: colors.dangerSoft,
-                      borderRadius: Math.min(12, radiusButton),
-                    },
-                  ]}
-                >
-                  <FontAwesome6
-                    name="trash-can"
-                    size={15}
-                    color={colors.logoutRed}
-                  />
-                </View>
-                <View style={{ flex: 1, marginRight: 8 }}>
-                  <Text
-                    style={[
-                      styles.accordionTitle,
-                      { color: colors.textoEscuro },
-                    ]}
-                  >
-                    Excluir Dados
-                  </Text>
-                  <Text
-                    style={[
-                      styles.accordionSubtitle,
-                      { color: colors.textMuted },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    Limpeza seletiva ou redefinição completa
-                  </Text>
-                </View>
-                <FontAwesome6
-                  name={isDeleteExpanded ? 'chevron-up' : 'chevron-down'}
-                  size={14}
-                  color={colors.textMuted}
-                />
-              </TouchableOpacity>
-
-              {isDeleteExpanded ? (
-                <View
-                  style={[
-                    styles.accordionBody,
-                    { borderTopColor: colors.borderColor },
-                  ]}
-                >
-                  {deleteFeedback ? (
-                    <View
-                      style={[
-                        styles.backupBanner,
-                        {
-                          backgroundColor: colors.verdeSuave,
-                          borderRadius: Math.min(10, radiusButton),
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.backupBannerText,
-                          { color: colors.badgeText || colors.principal },
-                        ]}
-                      >
-                        {deleteFeedback}
-                      </Text>
-                    </View>
-                  ) : null}
-
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => setPendingDeleteAction('photos')}
-                    style={[
-                      styles.navItemBtn,
-                      {
-                        backgroundColor: colors.card,
-                        borderColor: colors.borderColor,
-                        borderWidth,
-                        borderRadius: radiusButton,
-                        marginBottom: 8,
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.navItemIconWrap,
-                        {
-                          backgroundColor: colors.dangerSoft,
-                          borderRadius: Math.min(11, radiusButton),
-                        },
-                      ]}
-                    >
-                      <FontAwesome6
-                        name="images"
-                        size={15}
-                        color={colors.logoutRed}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.navItemTitle,
-                          { color: colors.textoEscuro },
-                        ]}
-                      >
-                        Excluir Todas as Fotos das Etiquetas
-                      </Text>
-                      <Text
-                        style={[
-                          styles.navItemDesc,
-                          { color: colors.textMuted },
-                        ]}
-                      >
-                        {photoCountLabel}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => setPendingDeleteAction('lists')}
-                    style={[
-                      styles.navItemBtn,
-                      {
-                        backgroundColor: colors.card,
-                        borderColor: colors.borderColor,
-                        borderWidth,
-                        borderRadius: radiusButton,
-                        marginBottom: 8,
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.navItemIconWrap,
-                        {
-                          backgroundColor: colors.dangerSoft,
-                          borderRadius: Math.min(11, radiusButton),
-                        },
-                      ]}
-                    >
-                      <FontAwesome6
-                        name="cart-shopping"
-                        size={15}
-                        color={colors.logoutRed}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.navItemTitle,
-                          { color: colors.textoEscuro },
-                        ]}
-                      >
-                        Excluir Todas as Listas de Compras
-                      </Text>
-                      <Text
-                        style={[
-                          styles.navItemDesc,
-                          { color: colors.textMuted },
-                        ]}
-                      >
-                        Apaga compras em aberto, finalizadas, histórico e fotos.
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => setPendingDeleteAction('reminders')}
-                    style={[
-                      styles.navItemBtn,
-                      {
-                        backgroundColor: colors.card,
-                        borderColor: colors.borderColor,
-                        borderWidth,
-                        borderRadius: radiusButton,
-                        marginBottom: 8,
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.navItemIconWrap,
-                        {
-                          backgroundColor: colors.dangerSoft,
-                          borderRadius: Math.min(11, radiusButton),
-                        },
-                      ]}
-                    >
-                      <FontAwesome6
-                        name="clipboard-check"
-                        size={15}
-                        color={colors.logoutRed}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.navItemTitle,
-                          { color: colors.textoEscuro },
-                        ]}
-                      >
-                        Excluir Todas as Listas de Lembretes
-                      </Text>
-                      <Text
-                        style={[
-                          styles.navItemDesc,
-                          { color: colors.textMuted },
-                        ]}
-                      >
-                        Remove todas as listas de lembretes reutilizáveis.
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => setPendingDeleteAction('all')}
-                    style={[
-                      styles.navItemBtn,
-                      {
-                        backgroundColor: colors.card,
-                        borderColor: colors.borderColor,
-                        borderWidth,
-                        borderRadius: radiusButton,
-                        marginBottom: 8,
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.navItemIconWrap,
-                        {
-                          backgroundColor: colors.dangerSoft,
-                          borderRadius: Math.min(11, radiusButton),
-                        },
-                      ]}
-                    >
-                      <FontAwesome6
-                        name="mobile-screen"
-                        size={15}
-                        color={colors.logoutRed}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.navItemTitle,
-                          { color: colors.textoEscuro },
-                        ]}
-                      >
-                        Apagar Apenas Dados Deste Aparelho
-                      </Text>
-                      <Text
-                        style={[
-                          styles.navItemDesc,
-                          { color: colors.textMuted },
-                        ]}
-                      >
-                        Limpa listas, lembretes e configurações apenas neste aparelho.
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => setPendingDeleteAction('all_cloud')}
-                    style={[
-                      styles.navItemBtn,
-                      {
-                        backgroundColor: colors.dangerSoft,
-                        borderColor: colors.logoutRed,
-                        borderWidth: 1.5,
-                        borderRadius: radiusButton,
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.navItemIconWrap,
-                        {
-                          backgroundColor: colors.logoutRed,
-                          borderRadius: Math.min(11, radiusButton),
-                        },
-                      ]}
-                    >
-                      <FontAwesome6
-                        name="triangle-exclamation"
-                        size={15}
-                        color="#FFFFFF"
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.navItemTitle,
-                          { color: colors.logoutRed },
-                        ]}
-                      >
-                        Apagar Todos os Meus Dados (Aparelho + Nuvem)
-                      </Text>
-                      <Text
-                        style={[
-                          styles.navItemDesc,
-                          { color: colors.dangerText || colors.logoutRed },
-                        ]}
-                      >
-                        Apaga listas, lembretes, fotos enviadas por este aparelho na nuvem e encerra a sincronização.
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-            </View>
-
-            {/* 4.5. DEDICADO: PRIVACIDADE E ARMAZENAMENTO DE DADOS */}
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() => setIsPrivacyModalVisible(true)}
-              style={[
-                styles.accordionCard,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.borderColor,
-                  borderRadius: radiusCard,
-                  borderWidth,
-                },
-              ]}
-              accessibilityLabel="Abrir Privacidade e Armazenamento de Dados"
-            >
-              <View style={styles.accordionHeader}>
-                <View
-                  style={[
-                    styles.accordionIconWrap,
-                    {
-                      backgroundColor: colors.verdeSuave,
-                      borderRadius: Math.min(12, radiusButton),
-                    },
-                  ]}
-                >
-                  <FontAwesome6
-                    name="shield-halved"
-                    size={16}
-                    color={colors.badgeText || colors.principal}
-                  />
-                </View>
-                <View style={{ flex: 1, marginRight: 8 }}>
-                  <Text
-                    style={[
-                      styles.accordionTitle,
-                      { color: colors.textoEscuro },
-                    ]}
-                  >
-                    Privacidade e Armazenamento de Dados
-                  </Text>
-                  <Text
-                    style={[
-                      styles.accordionSubtitle,
-                      { color: colors.textMuted },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    Listas no aparelho, fotos na nuvem e QR Code
-                  </Text>
-                </View>
-                <FontAwesome6
-                  name="chevron-right"
-                  size={14}
-                  color={colors.textMuted}
-                />
-              </View>
-            </TouchableOpacity>
-
-            {/* 5. ACCORDION: SUPORTE E INFORMAÇÕES */}
-            <View
-              style={[
-                styles.accordionCard,
-                {
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: isSupportExpanded
-                    ? colors.principal
-                    : colors.borderColor,
-                  borderRadius: radiusCard,
-                  borderWidth,
-                  marginBottom: 4,
-                },
-              ]}
-            >
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => toggleSection('support')}
-                style={styles.accordionHeader}
-                accessibilityLabel="Expandir ou recolher Suporte e Informações"
-              >
-                <View
-                  style={[
-                    styles.accordionIconWrap,
-                    {
-                      backgroundColor: colors.verdeSuave,
-                      borderRadius: Math.min(12, radiusButton),
-                    },
-                  ]}
-                >
-                  <FontAwesome6
-                    name="circle-info"
-                    size={16}
-                    color={colors.badgeText || colors.principal}
-                  />
-                </View>
-                <View style={{ flex: 1, marginRight: 8 }}>
-                  <Text
-                    style={[
-                      styles.accordionTitle,
-                      { color: colors.textoEscuro },
-                    ]}
-                  >
-                    Suporte e Informações
-                  </Text>
-                  <Text
-                    style={[
-                      styles.accordionSubtitle,
-                      { color: colors.textMuted },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    Ajuda e informações sobre o app
-                  </Text>
-                </View>
-                <FontAwesome6
-                  name={isSupportExpanded ? 'chevron-up' : 'chevron-down'}
-                  size={14}
-                  color={colors.textMuted}
-                />
-              </TouchableOpacity>
-
-              {isSupportExpanded ? (
-                <View
-                  style={[
-                    styles.accordionBody,
-                    { borderTopColor: colors.borderColor },
-                  ]}
-                >
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => setIsHelpModalVisible(true)}
-                    style={[
-                      styles.navItemBtn,
-                      {
-                        backgroundColor: colors.card,
-                        borderColor: colors.borderColor,
-                        borderWidth,
-                        borderRadius: radiusButton,
-                        marginBottom: 8,
-                      },
-                    ]}
-                    accessibilityLabel="Abrir guia de Ajuda"
-                  >
-                    <View
-                      style={[
-                        styles.navItemIconWrap,
-                        {
-                          backgroundColor: colors.verdeSuave,
-                          borderRadius: Math.min(11, radiusButton),
-                        },
-                      ]}
-                    >
-                      <FontAwesome6
-                        name="circle-question"
-                        size={16}
-                        color={colors.badgeText || colors.principal}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.navItemTitle,
-                          { color: colors.textoEscuro },
-                        ]}
-                      >
-                        Ajuda
-                      </Text>
-                      <Text
-                        style={[
-                          styles.navItemDesc,
-                          { color: colors.textMuted },
-                        ]}
-                      >
-                        Guia completo passo a passo de como usar o app.
-                      </Text>
-                    </View>
-                    <FontAwesome6
-                      name="chevron-right"
-                      size={13}
-                      color={colors.textMuted}
-                      style={{ marginLeft: 8 }}
-                    />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => setIsAboutModalVisible(true)}
-                    style={[
-                      styles.navItemBtn,
-                      {
-                        backgroundColor: colors.card,
-                        borderColor: colors.borderColor,
-                        borderWidth,
-                        borderRadius: radiusButton,
-                        marginBottom: 8,
-                      },
-                    ]}
-                    accessibilityLabel="Abrir tela Sobre o aplicativo"
-                  >
-                    <View
-                      style={[
-                        styles.navItemIconWrap,
-                        {
-                          backgroundColor: colors.verdeSuave,
-                          borderRadius: Math.min(11, radiusButton),
-                        },
-                      ]}
-                    >
-                      <FontAwesome6
-                        name="shield-halved"
-                        size={16}
-                        color={colors.badgeText || colors.principal}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.navItemTitle,
-                          { color: colors.textoEscuro },
-                        ]}
-                      >
-                        Sobre
-                      </Text>
-                      <Text
-                        style={[
-                          styles.navItemDesc,
-                          { color: colors.textMuted },
-                        ]}
-                      >
-                        Versão, privacidade 100% offline e GitHub oficial.
-                      </Text>
-                    </View>
-                    <FontAwesome6
-                      name="chevron-right"
-                      size={13}
-                      color={colors.textMuted}
-                      style={{ marginLeft: 8 }}
-                    />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => setIsSupportModalVisible(true)}
-                    style={[
-                      styles.navItemBtn,
-                      {
-                        backgroundColor: colors.card,
-                        borderColor: colors.borderColor,
-                        borderWidth,
-                        borderRadius: radiusButton,
-                      },
-                    ]}
-                    accessibilityLabel="Abrir Central de Suporte e Informações"
-                  >
-                    <View
-                      style={[
-                        styles.navItemIconWrap,
-                        {
-                          backgroundColor: colors.verdeSuave,
-                          borderRadius: Math.min(11, radiusButton),
-                        },
-                      ]}
-                    >
-                      <FontAwesome6
-                        name="life-ring"
-                        size={16}
-                        color={colors.badgeText || colors.principal}
-                      />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.navItemTitle,
-                          { color: colors.textoEscuro },
-                        ]}
-                      >
-                        Central de Suporte
-                      </Text>
-                      <Text
-                        style={[
-                          styles.navItemDesc,
-                          { color: colors.textMuted },
-                        ]}
-                      >
-                        Acesso rápido à ajuda, privacidade e apresentação.
-                      </Text>
-                    </View>
-                    <FontAwesome6
-                      name="chevron-right"
-                      size={13}
-                      color={colors.textMuted}
-                      style={{ marginLeft: 8 }}
-                    />
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-            </View>
-
-            {/* 6. ACCORDION TEMPORÁRIO: LOGS DA API (DIAGNÓSTICO) */}
-            <View
-              style={[
-                styles.accordionCard,
-                {
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: isApiLogsExpanded
+                  borderColor: isSupportDiagExpanded
                     ? colors.principal
                     : colors.borderColor,
                   borderRadius: radiusCard,
@@ -3198,10 +2481,10 @@ export default function SettingsModal({
                 activeOpacity={0.8}
                 onPress={() => {
                   refreshApiLogs();
-                  toggleSection('api_logs');
+                  toggleSection('support_diag');
                 }}
                 style={styles.accordionHeader}
-                accessibilityLabel="Expandir ou recolher Logs da API"
+                accessibilityLabel="Expandir ou recolher Central de Suporte e Diagnóstico"
               >
                 <View
                   style={[
@@ -3213,8 +2496,8 @@ export default function SettingsModal({
                   ]}
                 >
                   <FontAwesome6
-                    name="terminal"
-                    size={14}
+                    name="life-ring"
+                    size={16}
                     color={colors.badgeText || colors.principal}
                   />
                 </View>
@@ -3225,7 +2508,7 @@ export default function SettingsModal({
                       { color: colors.textoEscuro },
                     ]}
                   >
-                    Logs de Diagnóstico (Temporário)
+                    Central de Suporte e Diagnóstico
                   </Text>
                   <Text
                     style={[
@@ -3234,31 +2517,145 @@ export default function SettingsModal({
                     ]}
                     numberOfLines={1}
                   >
-                    {apiLogs.length}{' '}
-                    {apiLogs.length === 1
-                      ? 'evento técnico'
-                      : 'eventos técnicos'}
-                    {appErrorCount > 0 ? ` • ${appErrorCount} erro(s)` : ''}
+                    Guia de uso, testes e relatório de diagnóstico (.md)
                   </Text>
                 </View>
                 <FontAwesome6
-                  name={isApiLogsExpanded ? 'chevron-up' : 'chevron-down'}
+                  name={isSupportDiagExpanded ? 'chevron-up' : 'chevron-down'}
                   size={14}
                   color={colors.textMuted}
                 />
               </TouchableOpacity>
 
-              {isApiLogsExpanded ? (
+              {isSupportDiagExpanded ? (
                 <View
                   style={[
                     styles.accordionBody,
                     { borderTopColor: colors.borderColor, gap: 12 },
                   ]}
                 >
+                  {/* Guia de Uso e Apresentação */}
+                  <View style={{ gap: 8 }}>
+                    <TouchableOpacity
+                      activeOpacity={0.8}
+                      onPress={() => setIsHelpModalVisible(true)}
+                      style={[
+                        styles.navItemBtn,
+                        {
+                          backgroundColor: colors.card,
+                          borderColor: colors.borderColor,
+                          borderWidth,
+                          borderRadius: radiusButton,
+                        },
+                      ]}
+                      accessibilityLabel="Abrir guia de Ajuda e Dicas"
+                    >
+                      <View
+                        style={[
+                          styles.navItemIconWrap,
+                          {
+                            backgroundColor: colors.verdeSuave,
+                            borderRadius: Math.min(11, radiusButton),
+                          },
+                        ]}
+                      >
+                        <FontAwesome6
+                          name="circle-question"
+                          size={16}
+                          color={colors.badgeText || colors.principal}
+                        />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.navItemTitle,
+                            { color: colors.textoEscuro },
+                          ]}
+                        >
+                          Ajuda e Guia Rápido
+                        </Text>
+                        <Text
+                          style={[
+                            styles.navItemDesc,
+                            { color: colors.textMuted },
+                          ]}
+                        >
+                          Dicas passo a passo de listas, câmera, lembretes e backup.
+                        </Text>
+                      </View>
+                      <FontAwesome6
+                        name="chevron-right"
+                        size={13}
+                        color={colors.textMuted}
+                        style={{ marginLeft: 8 }}
+                      />
+                    </TouchableOpacity>
+
+                    {onReplayOnboarding ? (
+                      <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={() => {
+                          closeSettings();
+                          onReplayOnboarding?.();
+                        }}
+                        style={[
+                          styles.navItemBtn,
+                          {
+                            backgroundColor: colors.card,
+                            borderColor: colors.borderColor,
+                            borderWidth,
+                            borderRadius: radiusButton,
+                          },
+                        ]}
+                        accessibilityLabel="Rever Apresentação Inicial"
+                      >
+                        <View
+                          style={[
+                            styles.navItemIconWrap,
+                            {
+                              backgroundColor: colors.verdeSuave,
+                              borderRadius: Math.min(11, radiusButton),
+                            },
+                          ]}
+                        >
+                          <FontAwesome6
+                            name="wand-magic-sparkles"
+                            size={15}
+                            color={colors.badgeText || colors.principal}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text
+                            style={[
+                              styles.navItemTitle,
+                              { color: colors.textoEscuro },
+                            ]}
+                          >
+                            Rever Apresentação Inicial
+                          </Text>
+                          <Text
+                            style={[
+                              styles.navItemDesc,
+                              { color: colors.textMuted },
+                            ]}
+                          >
+                            Abra novamente o tour guiado de boas-vindas.
+                          </Text>
+                        </View>
+                        <FontAwesome6
+                          name="chevron-right"
+                          size={13}
+                          color={colors.textMuted}
+                          style={{ marginLeft: 8 }}
+                        />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+
                   {/* Subparte 1 — Ambiente & Versão (LGPD) */}
                   {renderDeviceSummaryAndFilters(false)}
 
-                  {/* Subparte 2 — Testador de Consulta API (Câmera / EAN) */}
+                  {/* Subparte 2 — Testador de Consulta de Produtos (Câmera / EAN) */}
                   {renderApiTesterBox()}
 
                   {/* Subparte 3 — Exportação & Manutenção (Grade 2x2) */}
@@ -3279,7 +2676,7 @@ export default function SettingsModal({
                         color: colors.principal,
                       }}
                     >
-                      3. Exportação &amp; Manutenção
+                      3. Relatório de Diagnóstico &amp; Manutenção
                     </Text>
 
                     <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -3335,7 +2732,7 @@ export default function SettingsModal({
                           />
                         ) : (
                           <FontAwesome6
-                            name="file-zipper"
+                            name="file-lines"
                             size={12}
                             color={colors.textoPrincipal}
                           />
@@ -3347,7 +2744,9 @@ export default function SettingsModal({
                           ]}
                           numberOfLines={1}
                         >
-                          {isDiagZipBusy ? 'Gerando...' : 'Exportar Tudo (.md)'}
+                          {isDiagZipBusy
+                            ? 'Gerando...'
+                            : 'Exportar Relatório (.md)'}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -3448,7 +2847,7 @@ export default function SettingsModal({
                         marginBottom: 8,
                       }}
                     >
-                      4. Histórico de Eventos &amp; Leituras
+                      4. Histórico de Eventos &amp; Leituras ({apiLogs.length})
                     </Text>
 
                     {apiLogs.length === 0 ? (
@@ -3506,6 +2905,287 @@ export default function SettingsModal({
                       </View>
                     )}
                   </View>
+                </View>
+              ) : null}
+            </View>
+
+            {/* 5. ACCORDION UNIFICADO: SOBRE O APLICATIVO & PRIVACIDADE */}
+            <View
+              style={[
+                styles.accordionCard,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: isAboutPrivacyExpanded
+                    ? colors.principal
+                    : colors.borderColor,
+                  borderRadius: radiusCard,
+                  borderWidth,
+                  marginBottom: 4,
+                },
+              ]}
+            >
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => toggleSection('about_privacy')}
+                style={styles.accordionHeader}
+                accessibilityLabel="Expandir ou recolher Sobre o Aplicativo e Privacidade"
+              >
+                <View
+                  style={[
+                    styles.accordionIconWrap,
+                    {
+                      backgroundColor: colors.verdeSuave,
+                      borderRadius: Math.min(12, radiusButton),
+                    },
+                  ]}
+                >
+                  <FontAwesome6
+                    name="shield-halved"
+                    size={16}
+                    color={colors.badgeText || colors.principal}
+                  />
+                </View>
+                <View style={{ flex: 1, marginRight: 8 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 6,
+                      marginBottom: 2,
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.accordionTitle,
+                        { color: colors.textoEscuro, marginBottom: 0 },
+                      ]}
+                    >
+                      Sobre o Aplicativo &amp; Privacidade
+                    </Text>
+                    <View
+                      style={{
+                        backgroundColor: colors.verdeSuave,
+                        borderRadius: 999,
+                        paddingHorizontal: 7,
+                        paddingVertical: 1.5,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: '700',
+                          color: colors.principal,
+                        }}
+                      >
+                        v{APP_VERSION}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text
+                    style={[
+                      styles.accordionSubtitle,
+                      { color: colors.textMuted },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    Novidades da versão, privacidade e exclusão de dados
+                  </Text>
+                </View>
+                <FontAwesome6
+                  name={isAboutPrivacyExpanded ? 'chevron-up' : 'chevron-down'}
+                  size={14}
+                  color={colors.textMuted}
+                />
+              </TouchableOpacity>
+
+              {isAboutPrivacyExpanded ? (
+                <View
+                  style={[
+                    styles.accordionBody,
+                    { borderTopColor: colors.borderColor, gap: 8 },
+                  ]}
+                >
+                  {deleteFeedback ? (
+                    <View
+                      style={[
+                        styles.backupBanner,
+                        {
+                          backgroundColor: colors.verdeSuave,
+                          borderRadius: Math.min(10, radiusButton),
+                          marginBottom: 4,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.backupBannerText,
+                          { color: colors.badgeText || colors.principal },
+                        ]}
+                      >
+                        {deleteFeedback}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setIsAboutModalVisible(true)}
+                    style={[
+                      styles.navItemBtn,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: colors.borderColor,
+                        borderWidth,
+                        borderRadius: radiusButton,
+                      },
+                    ]}
+                    accessibilityLabel="Abrir Novidades da Versão e Sobre o Aplicativo"
+                  >
+                    <View
+                      style={[
+                        styles.navItemIconWrap,
+                        {
+                          backgroundColor: colors.verdeSuave,
+                          borderRadius: Math.min(11, radiusButton),
+                        },
+                      ]}
+                    >
+                      <FontAwesome6
+                        name="clock-rotate-left"
+                        size={15}
+                        color={colors.badgeText || colors.principal}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.navItemTitle,
+                          { color: colors.textoEscuro },
+                        ]}
+                      >
+                        Novidades da Versão (v{APP_VERSION})
+                      </Text>
+                      <Text
+                        style={[
+                          styles.navItemDesc,
+                          { color: colors.textMuted },
+                        ]}
+                      >
+                        Histórico de atualizações e repositório oficial.
+                      </Text>
+                    </View>
+                    <FontAwesome6
+                      name="chevron-right"
+                      size={13}
+                      color={colors.textMuted}
+                      style={{ marginLeft: 8 }}
+                    />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setIsPrivacyModalVisible(true)}
+                    style={[
+                      styles.navItemBtn,
+                      {
+                        backgroundColor: colors.card,
+                        borderColor: colors.borderColor,
+                        borderWidth,
+                        borderRadius: radiusButton,
+                      },
+                    ]}
+                    accessibilityLabel="Abrir Privacidade e Armazenamento"
+                  >
+                    <View
+                      style={[
+                        styles.navItemIconWrap,
+                        {
+                          backgroundColor: colors.verdeSuave,
+                          borderRadius: Math.min(11, radiusButton),
+                        },
+                      ]}
+                    >
+                      <FontAwesome6
+                        name="shield-halved"
+                        size={15}
+                        color={colors.badgeText || colors.principal}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.navItemTitle,
+                          { color: colors.textoEscuro },
+                        ]}
+                      >
+                        Privacidade e Armazenamento
+                      </Text>
+                      <Text
+                        style={[
+                          styles.navItemDesc,
+                          { color: colors.textMuted },
+                        ]}
+                      >
+                        Como seus dados locais, fotos e sincronização funcionam.
+                      </Text>
+                    </View>
+                    <FontAwesome6
+                      name="chevron-right"
+                      size={13}
+                      color={colors.textMuted}
+                      style={{ marginLeft: 8 }}
+                    />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setPendingDeleteAction('all_cloud')}
+                    style={[
+                      styles.navItemBtn,
+                      {
+                        backgroundColor: colors.dangerSoft,
+                        borderColor: colors.logoutRed,
+                        borderWidth: 1.5,
+                        borderRadius: radiusButton,
+                      },
+                    ]}
+                    accessibilityLabel="Excluir Todos os Dados"
+                  >
+                    <View
+                      style={[
+                        styles.navItemIconWrap,
+                        {
+                          backgroundColor: colors.logoutRed,
+                          borderRadius: Math.min(11, radiusButton),
+                        },
+                      ]}
+                    >
+                      <FontAwesome6
+                        name="trash-can"
+                        size={15}
+                        color="#FFFFFF"
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        style={[
+                          styles.navItemTitle,
+                          { color: colors.logoutRed },
+                        ]}
+                      >
+                        Excluir Todos os Dados
+                      </Text>
+                      <Text
+                        style={[
+                          styles.navItemDesc,
+                          { color: colors.dangerText || colors.logoutRed },
+                        ]}
+                      >
+                        Apaga listas, histórico, lembretes, fotos, cache e encerra a sincronização.
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
                 </View>
               ) : null}
             </View>
@@ -3952,7 +3632,7 @@ export default function SettingsModal({
                     />
                   ) : (
                     <FontAwesome6
-                      name="file-zipper"
+                      name="file-lines"
                       size={12}
                       color={colors.textoPrincipal}
                     />
@@ -3964,7 +3644,9 @@ export default function SettingsModal({
                     ]}
                     numberOfLines={1}
                   >
-                    {isDiagZipBusy ? 'Gerando...' : 'Exportar Tudo (.md)'}
+                    {isDiagZipBusy
+                      ? 'Gerando...'
+                      : 'Exportar Relatório (.md)'}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -4229,25 +3911,10 @@ export default function SettingsModal({
       <AjudaModal
         visible={isHelpModalVisible}
         onClose={() => setIsHelpModalVisible(false)}
-        onReplayOnboarding={() => {
-          closeSettings();
-          onReplayOnboarding?.();
-        }}
       />
       <SobreModal
         visible={isAboutModalVisible}
         onClose={() => setIsAboutModalVisible(false)}
-      />
-      <SuporteModal
-        visible={isSupportModalVisible}
-        onClose={() => setIsSupportModalVisible(false)}
-        onOpenHelp={() => setIsHelpModalVisible(true)}
-        onOpenAbout={() => setIsAboutModalVisible(true)}
-        onOpenPrivacy={() => setIsPrivacyModalVisible(true)}
-        onReplayOnboarding={() => {
-          closeSettings();
-          onReplayOnboarding?.();
-        }}
       />
     </Modal>
   );

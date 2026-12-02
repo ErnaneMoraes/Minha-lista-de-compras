@@ -349,10 +349,7 @@ export async function loadSettings() {
           : null,
       autoDeleteTagPhotos: Boolean(parsed?.autoDeleteTagPhotos),
       tagPhotoRetentionDays: validDays,
-      simplifiedItemForm:
-        parsed?.simplifiedItemForm !== undefined
-          ? Boolean(parsed.simplifiedItemForm)
-          : DEFAULT_SETTINGS.simplifiedItemForm,
+      simplifiedItemForm: true,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

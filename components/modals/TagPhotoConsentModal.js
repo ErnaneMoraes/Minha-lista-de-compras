@@ -96,8 +96,7 @@ export default function TagPhotoConsentModal({
 
           <Text style={[styles.summaryText, { color: colors.textMuted }]}>
             Ao concordar, as fotos das etiquetas são salvas na nuvem para
-            sincronizar sua galeria e continuam guardadas lá mesmo após você
-            apagá-las no app. Evite fotografar dados pessoais.
+            sincronizar sua galeria. Evite fotografar dados pessoais.
           </Text>
 
           <TouchableOpacity

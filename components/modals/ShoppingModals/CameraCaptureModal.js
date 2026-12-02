@@ -1250,7 +1250,7 @@ export default function CameraCaptureModal({
                   />
                   <Text style={styles.privacyStripText} numberOfLines={2}>
                     {saveTagPhotos && tagCloudConsent === 'accepted'
-                      ? 'Fotos salvas na nuvem (retidas após exclusão no app). Evite dados pessoais.'
+                      ? 'Fotos salvas na nuvem para sua galeria. Evite dados pessoais.'
                       : 'Leitura apenas local — foto não enviada à nuvem.'}
                   </Text>
                 </View>

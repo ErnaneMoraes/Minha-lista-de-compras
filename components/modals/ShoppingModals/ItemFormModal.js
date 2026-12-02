@@ -60,11 +60,8 @@ export default function ItemFormModal({
     radiusInput,
     borderWidth,
     isMaterialYouTheme,
-    simplifiedItemForm,
   } = useAppSettings();
-  const [isSimplifiedSession, setIsSimplifiedSession] = useState(
-    Boolean(simplifiedItemForm)
-  );
+  const [isSimplifiedSession, setIsSimplifiedSession] = useState(true);
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [unit, setUnit] = useState('un');
@@ -131,7 +128,7 @@ export default function ItemFormModal({
 
   useEffect(() => {
     if (visible) {
-      setIsSimplifiedSession(Boolean(simplifiedItemForm));
+      setIsSimplifiedSession(true);
       if (initialItem) {
         const basePrice =
           Number(initialItem.price) > 0
@@ -181,7 +178,7 @@ export default function ItemFormModal({
       setIsListeningVoice(false);
       setVoiceFeedback('');
     }
-  }, [visible, initialItem, simplifiedItemForm]);
+  }, [visible, initialItem]);
 
   const handleToggleVoiceName = async () => {
     if (isListeningVoice) {

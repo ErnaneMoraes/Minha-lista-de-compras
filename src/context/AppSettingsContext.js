@@ -220,10 +220,9 @@ export function AppSettingsProvider({ children }) {
     await saveSettings({ cameraSource });
   }, []);
 
-  const setSimplifiedItemForm = useCallback(async (nextValue) => {
-    const simplifiedItemForm = Boolean(nextValue);
-    setSettings((prev) => ({ ...prev, simplifiedItemForm }));
-    await saveSettings({ simplifiedItemForm });
+  const setSimplifiedItemForm = useCallback(async () => {
+    setSettings((prev) => ({ ...prev, simplifiedItemForm: true }));
+    await saveSettings({ simplifiedItemForm: true });
   }, []);
 
   const notifyDataRestored = useCallback((restoredSettings) => {
@@ -235,6 +234,7 @@ export function AppSettingsProvider({ children }) {
         ...restoredSettings,
         themeId: safeThemeId,
         darkMode: safeTheme.isDark,
+        simplifiedItemForm: true,
       }));
     }
     setDataVersion((v) => v + 1);
@@ -274,10 +274,7 @@ export function AppSettingsProvider({ children }) {
         autoDeleteTagPhotos: Boolean(settings.autoDeleteTagPhotos),
         tagPhotoRetentionDays:
           settings.tagPhotoRetentionDays || DEFAULT_RETENTION_DAYS,
-        simplifiedItemForm:
-          settings.simplifiedItemForm !== undefined
-            ? Boolean(settings.simplifiedItemForm)
-            : true,
+        simplifiedItemForm: true,
         colors: activeTheme.colors,
         shape: activeTheme.shape,
         cardShadow: activeTheme.cardShadow || null,

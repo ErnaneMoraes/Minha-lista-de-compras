@@ -539,7 +539,7 @@ export default function WebCameraCaptureModal({
           <Ionicons name="shield-checkmark-outline" size={13} color="#94A3B8" />
           <Text style={styles.privacyStripText} numberOfLines={2}>
             {saveTagPhotos && tagCloudConsent === 'accepted'
-              ? 'Fotos salvas na nuvem (retidas após exclusão no app). Evite dados pessoais.'
+              ? 'Fotos salvas na nuvem para sua galeria. Evite dados pessoais.'
               : 'Leitura apenas local — foto não enviada à nuvem.'}
           </Text>
         </View>

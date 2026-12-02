@@ -1,11 +1,24 @@
-export const APP_VERSION = '1.3.1';
-export const APP_BUILD_TAG = '2026.12.01-reminder-icon-add-button-and-steady-keyboard';
+export const APP_VERSION = '1.4.0';
+export const APP_BUILD_TAG = '2026.12.01-clean-spending-unified-settings-and-photo-logs';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.3.2, 1.4.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.4.1, 1.5.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.4.0',
+    date: '01/12/2026',
+    title: 'Resumo Mensal Limpo, Configurações Unificadas e Fotos no Relatório',
+    highlights: [
+      'Tela de Resumo de Gastos simplificada e focada na Evolução Mensal, mostrando o comparativo mês a mês de forma limpa e direta.',
+      'Configurações reorganizadas sem informações repetidas: ajuda e diagnóstico reunidos em uma única Central de Suporte e Diagnóstico, e versão, privacidade e exclusão reunidos em Sobre o Aplicativo & Privacidade.',
+      'Cadastro de itens padronizado no modo simplificado para adicionar produtos com mais rapidez.',
+      'Seletor de temas simplificado apenas para Claro e Escuro, com transição automática segura para quem usava o tema Matrix Neon.',
+      'Exclusão de dados unificada em uma única ação "Excluir Todos os Dados" e textos de privacidade atualizados sem avisos de retenção na nuvem.',
+      'Relatórios de diagnóstico exportados agora incluem automaticamente as fotos das etiquetas capturadas.',
+    ],
+  },
   {
     version: '1.3.1',
     date: '01/12/2026',
@@ -190,7 +203,7 @@ export const APP_CHANGELOG = [
     title: 'Melhorias na Sincronização por QR Code e Privacidade das Etiquetas',
     highlights: [
       'Conexão por QR Code mais estável e confiável, com reconexão automática quando a internet oscilar e botão "Tentar Novamente" em caso de falha.',
-      'Política transparente para fotos das etiquetas: ao apagar uma foto, produto ou lista, a imagem some da sua tela na hora, mantendo a cópia de segurança na nuvem conforme informado no aviso de privacidade.',
+      'Política transparente para fotos das etiquetas: ao apagar uma foto, produto ou lista, a imagem é removida imediatamente da sua lista e da galeria.',
       'Aviso de consentimento na primeira foto da etiqueta e controle unificado em Configurações > Câmera e Fotos das Etiquetas.',
     ],
   },

@@ -162,13 +162,10 @@ export default function PrivacyPolicyModal({ visible, onClose }) {
               <Text
                 style={[
                   styles.sectionText,
-                  { color: colors.textoEscuro, marginTop: 6 },
+                  { color: colors.textMuted, marginTop: 6 },
                 ]}
               >
-                <Text style={styles.bold}>Cópia mantida na nuvem:</Text>{' '}
-                mesmo após você apagar uma foto, item ou lista no app (que somem
-                da sua tela na hora), a imagem continua guardada com segurança
-                na nuvem. Evite fotografar documentos, rostos ou dados pessoais.
+                Evite fotografar documentos, rostos ou dados pessoais.
               </Text>
               <Text
                 style={[
