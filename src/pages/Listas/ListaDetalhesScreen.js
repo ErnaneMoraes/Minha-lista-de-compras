@@ -35,6 +35,7 @@ import {
 import { recognizeShelfLabel } from '../../services/labelOcr';
 import {
   identificarProdutoDaEtiqueta,
+  isValidCommercialBarcode,
   saveScannedProductToCatalog,
 } from '../../services/productLookupService';
 import {
@@ -487,7 +488,11 @@ export default function ListaDetalhesScreen({ route, navigation }) {
       saveTagPhotos && tagCloudConsent === 'accepted'
     );
 
-    const [extracted, savedPhoto] = await Promise.all([
+    const cleanNativeBarcode = String(nativeBarcode || '').replace(/\D/g, '');
+    const canParallelLookupBarcode =
+      !reminderTemplate && isValidCommercialBarcode(cleanNativeBarcode);
+
+    const [extracted, savedPhoto, parallelLookupResult] = await Promise.all([
       recognizeShelfLabel({ uri, base64 }, (prog) => {
         if (!ocrCancelledRef.current) {
           setOcrProgress(prog);
@@ -498,6 +503,12 @@ export default function ListaDetalhesScreen({ route, navigation }) {
             listId: list?.id || listId,
             consentAccepted: true,
           })
+        : Promise.resolve(null),
+      canParallelLookupBarcode
+        ? identificarProdutoDaEtiqueta({
+            rawText: '',
+            barcode: cleanNativeBarcode,
+          }).catch(() => null)
         : Promise.resolve(null),
     ]);
 
@@ -517,10 +528,9 @@ export default function ListaDetalhesScreen({ route, navigation }) {
     }
 
     // Prioriza o EAN lido nativamente pela câmera (CameraView) sobre o fallback de OCR
-    const cleanNativeBarcode = String(nativeBarcode || '').replace(/\D/g, '');
     const resolvedBarcode = cleanNativeBarcode || extracted.barcode || '';
 
-    // Hybrid Open Food Facts lookup (cached + 4s timeout + offline fallback)
+    // Hybrid lookup (Stage 0 Cache Local -> Stage 1 Supabase -> Stage 2 Open*Facts 2.2s timeout)
     let enrichedName = extracted.name || '';
     let enrichedCategory = extracted.category || 'Outros';
     let enrichedOrigin = 'ocr_local';
@@ -528,43 +538,46 @@ export default function ListaDetalhesScreen({ route, navigation }) {
       !reminderTemplate &&
       (resolvedBarcode || extracted.name)
     ) {
-      setOcrStatusMessage('Identificando produto...');
-      try {
-        const enriched = await identificarProdutoDaEtiqueta({
-          rawText: extracted.name || '',
-          barcode: resolvedBarcode,
-        });
-        if (!ocrCancelledRef.current && enriched) {
-          enrichedOrigin = enriched.origem || 'ocr_local';
-          if (
-            (enriched.origem === 'api' || enriched.origem === 'cache') &&
-            enriched.nome
-          ) {
-            const parts = [enriched.nome];
-            const lowerBase = enriched.nome.toLowerCase();
-            if (
-              enriched.marca &&
-              !lowerBase.includes(enriched.marca.toLowerCase())
-            ) {
-              parts.push(enriched.marca);
-            }
-            if (
-              enriched.quantidade &&
-              !lowerBase.includes(enriched.quantidade.toLowerCase())
-            ) {
-              parts.push(enriched.quantidade);
-            }
-            enrichedName = parts.join(' ').replace(/\s+/g, ' ').trim();
-          }
-          if (
-            enriched.categoriaSugerida &&
-            enriched.categoriaSugerida !== 'Outros'
-          ) {
-            enrichedCategory = enriched.categoriaSugerida;
-          }
+      let enriched = parallelLookupResult;
+      if (!canParallelLookupBarcode) {
+        setOcrStatusMessage('Identificando produto...');
+        try {
+          enriched = await identificarProdutoDaEtiqueta({
+            rawText: extracted.name || '',
+            barcode: resolvedBarcode,
+          });
+        } catch {
+          enriched = null;
         }
-      } catch {
-        // Keep local OCR values on lookup failure
+      }
+      if (!ocrCancelledRef.current && enriched) {
+        enrichedOrigin = enriched.origem || 'ocr_local';
+        if (
+          (enriched.origem === 'api' || enriched.origem === 'cache') &&
+          enriched.nome
+        ) {
+          const parts = [enriched.nome];
+          const lowerBase = enriched.nome.toLowerCase();
+          if (
+            enriched.marca &&
+            !lowerBase.includes(enriched.marca.toLowerCase())
+          ) {
+            parts.push(enriched.marca);
+          }
+          if (
+            enriched.quantidade &&
+            !lowerBase.includes(enriched.quantidade.toLowerCase())
+          ) {
+            parts.push(enriched.quantidade);
+          }
+          enrichedName = parts.join(' ').replace(/\s+/g, ' ').trim();
+        }
+        if (
+          enriched.categoriaSugerida &&
+          enriched.categoriaSugerida !== 'Outros'
+        ) {
+          enrichedCategory = enriched.categoriaSugerida;
+        }
       }
     }
 

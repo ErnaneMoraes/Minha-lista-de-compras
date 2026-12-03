@@ -92,11 +92,11 @@ O aplicativo utiliza uma pipeline otimizada para etiquetas de prateleira brasile
    - **Margem Superior Extra (`+12%`) e Normalização (`1000–1200px`):** Preserva títulos no topo da etiqueta e nitidez de centavos sobrescritos antes do OCR.
    - **Junção 2D de Centavos Sobrescritos:** Reúne reais em tipografia grande (`height >= 1.35x` mediana) com centavos sobrescritos à direita (`"9"` + `",49"` -> `9,49`; `"12"` + `",98"` -> `12,98`).
    - **Regras Promocionais e de Balança:** Exclui valores riscados ou secundários (`DE:`, `VALOR 100GR`, `VALOR KG`, `P/ NÃO COOPERADO`, `RS/kg`, `IBPT`, `TARA`, `PESO`), prioriza âncoras principais (`POR:`, `À VISTA`, `TOTAL`), protege contra leitura falsa de `R$` como dígito (`9` + `5,49` -> `5,49`) e descarta títulos ilegíveis retornando `""` limpo.
-5. **Enriquecimento Híbrido Open Food Facts + Open Products Facts (GS1 Brasil 789/790) + Cache Inteligente (`productLookupService.js`):**
-   - **Fluxo 1 + 1b (GS1 Brasil 789/790 ou EAN-8 comercial + Módulo-10):** Aceita exclusivamente `EAN-13` brasileiro (`789`/`790`) ou `EAN-8` comercial lidos pela câmera nativa, com timeout de `6,5s` e 1 retry rápido (`1,5s`) apenas em erros transitórios de rede/5xx. Quando o Open Food Facts retorna `HTTP 404` (itens não-alimentícios como filtros de papel, limpeza ou higiene), consulta automaticamente o **Open Products Facts** (`world.openproductsfacts.org`) antes de cair para o OCR local. Rejeita nomes numéricos/EAN vindos da API preservando categoria/quantidade e revalida automaticamente categorias antigas no cache (`Outros`/`Hortifruti`).
-   - **Sem EAN comercial ou etiquetas de balança (prefixo `2`):** Não realiza chamadas externas de busca textual, retornando imediatamente o resultado do OCR local (`origem: 'ocr_local'`) com filtro contra textos ilegíveis de moiré/reflexo (deixando o nome vazio para digitação limpa enquanto preserva o preço).
-   - **Indicador Visual Discreto de Origem:** A miniatura da etiqueta no modal do produto exibe um ícone circular discreto no canto inferior esquerdo indicando a origem do preenchimento: **Globo** (Open Food Facts online), **Raio** (Cache Local sem rede) ou **Câmera** (Leitura Local por OCR).
-   - **Baixo Consumo de Rede e Armazenamento:** Timeout de `6,5s` (`AbortController`), fallback 100% offline automático, cache local LRU ultracompacto limitado a `300` entradas (`< 25 KB`) e limpeza automática de arquivos temporários de OCR.
+5. **Identificação Rápida de Produtos por Código de Barras + Memória Local Inteligente:**
+   - **Memória Instantânea no Aparelho:** Produtos já lidos antes ficam salvos localmente no aparelho para reconhecimento quase instantâneo sem precisar consultar a internet novamente.
+   - **Execução Simultânea com a Foto:** A identificação pelo código de barras acontece ao mesmo tempo em que o aplicativo lê o preço na etiqueta, agilizando o cadastro no supermercado.
+   - **Proteção contra Lentidão na Internet:** As consultas externas têm limite curto de espera (`2,2s`) e só tentam a segunda base quando o produto realmente não existe na primeira — evitando travamentos quando o sinal no mercado está fraco.
+   - **Etiquetas de Balança:** Códigos de balança (iniciados por `2`) pulam automaticamente a consulta externa e usam a leitura direta da etiqueta.
 
 ---
 

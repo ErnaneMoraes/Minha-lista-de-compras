@@ -14,9 +14,15 @@ import {
 } from './supabaseClient';
 
 export const OFF_CACHE_STORAGE_KEY = '@mlc_offline:off_product_cache';
+export const EAN_LOCAL_CACHE_STORAGE_KEY = '@mlc_offline:ean_local_cache_v1';
 export const MAX_CACHE_ENTRIES = 300;
-const FETCH_TIMEOUT_MS = 6500;
+const FETCH_TIMEOUT_MS = 2200;
 const USER_AGENT = 'ListaComprasApp/1.0 (offline-first-scanner)';
+
+// Stage 0: Instant In-Memory EAN Cache Map (hydrated once from AsyncStorage/localStorage)
+const inMemoryEanCache = new Map();
+let eanCacheHydrated = false;
+let eanCacheHydrationPromise = null;
 
 // ==========================================
 // LOGGER TEMPORÁRIO DE DIAGNÓSTICO (INTEGRADO AO diagnosticLogService)
@@ -444,9 +450,121 @@ function normalizeOffProduct(rawProduct, fallbackBarcode = '', origem = 'api') {
   };
 }
 
-export async function clearProductLookupCache() {
+async function ensureEanCacheHydrated() {
+  if (eanCacheHydrated) return;
+  if (eanCacheHydrationPromise) {
+    await eanCacheHydrationPromise;
+    return;
+  }
+  eanCacheHydrationPromise = (async () => {
+    try {
+      const [rawV1, rawLegacy] = await Promise.all([
+        AsyncStorage.getItem(EAN_LOCAL_CACHE_STORAGE_KEY).catch(() => null),
+        AsyncStorage.getItem(OFF_CACHE_STORAGE_KEY).catch(() => null),
+      ]);
+
+      // Seed from legacy compact cache first (backward compatibility)
+      if (rawLegacy) {
+        try {
+          const parsedLegacy = JSON.parse(rawLegacy);
+          if (parsedLegacy && typeof parsedLegacy === 'object') {
+            for (const [k, v] of Object.entries(parsedLegacy)) {
+              if (!k.startsWith('ean:') || !v || typeof v !== 'object') continue;
+              const code = k.slice(4).replace(/\D/g, '');
+              const name = String(v.n || v.nome || '').trim();
+              if (code.length >= 8 && name && isValidApiProductName(name)) {
+                inMemoryEanCache.set(code, {
+                  name,
+                  brand: String(v.b || v.brand || '').trim(),
+                  category: normalizeCategoryName(v.c || v.categoriaSugerida || 'Outros'),
+                  updatedAt: Number(v.ts || v.updatedAt || Date.now()),
+                });
+              }
+            }
+          }
+        } catch {
+          // ignore malformed legacy cache
+        }
+      }
+
+      // Overlay v1 dedicated EAN cache
+      if (rawV1) {
+        try {
+          const parsedV1 = JSON.parse(rawV1);
+          if (parsedV1 && typeof parsedV1 === 'object') {
+            for (const [code, entry] of Object.entries(parsedV1)) {
+              const cleanCode = String(code || '').replace(/\D/g, '');
+              const name = String(entry?.name || '').trim();
+              if (cleanCode.length >= 8 && name && isValidApiProductName(name)) {
+                inMemoryEanCache.set(cleanCode, {
+                  name,
+                  brand: String(entry?.brand || '').trim(),
+                  category: normalizeCategoryName(entry?.category || 'Outros'),
+                  updatedAt: Number(entry?.updatedAt || Date.now()),
+                });
+              }
+            }
+          }
+        } catch {
+          // ignore malformed v1 cache
+        }
+      }
+    } finally {
+      eanCacheHydrated = true;
+      eanCacheHydrationPromise = null;
+    }
+  })();
+  await eanCacheHydrationPromise;
+}
+
+async function persistInMemoryEanCache() {
   try {
-    await AsyncStorage.removeItem(OFF_CACHE_STORAGE_KEY);
+    if (inMemoryEanCache.size > MAX_CACHE_ENTRIES) {
+      const sorted = Array.from(inMemoryEanCache.entries()).sort(
+        (a, b) => (a[1]?.updatedAt || 0) - (b[1]?.updatedAt || 0)
+      );
+      const excess = sorted.length - MAX_CACHE_ENTRIES;
+      for (let i = 0; i < excess; i += 1) {
+        inMemoryEanCache.delete(sorted[i][0]);
+      }
+    }
+    const serializedObj = {};
+    for (const [code, entry] of inMemoryEanCache.entries()) {
+      serializedObj[code] = entry;
+    }
+    await AsyncStorage.setItem(
+      EAN_LOCAL_CACHE_STORAGE_KEY,
+      JSON.stringify(serializedObj)
+    );
+  } catch {
+    // ignore storage write failures
+  }
+}
+
+function setLocalEanCacheEntry(barcode, { name, brand = '', category = 'Outros' } = {}) {
+  const cleanCode = String(barcode || '').replace(/\D/g, '');
+  const cleanName = String(name || '').trim();
+  if (!isValidCommercialBarcode(cleanCode) || !isValidApiProductName(cleanName)) {
+    return;
+  }
+  inMemoryEanCache.set(cleanCode, {
+    name: cleanName,
+    brand: String(brand || '').trim(),
+    category: normalizeCategoryName(category || inferCategorySmart(cleanName) || 'Outros'),
+    updatedAt: Date.now(),
+  });
+  persistInMemoryEanCache();
+}
+
+export async function clearProductLookupCache() {
+  inMemoryEanCache.clear();
+  eanCacheHydrated = false;
+  eanCacheHydrationPromise = null;
+  try {
+    await Promise.all([
+      AsyncStorage.removeItem(OFF_CACHE_STORAGE_KEY),
+      AsyncStorage.removeItem(EAN_LOCAL_CACHE_STORAGE_KEY),
+    ]);
   } catch {
     // ignore cache clear errors
   }
@@ -554,10 +672,11 @@ async function fetchJsonWithTimeout(url, timeoutMs = FETCH_TIMEOUT_MS) {
   } catch (err) {
     return {
       ok: false,
-      status: timedOut ? 'Timeout (6,5s)' : 'Erro de Rede',
+      timedOut,
+      status: timedOut ? 'Timeout (2,2s)' : 'Erro de Rede',
       data: null,
       errorMessage: timedOut
-        ? 'Tempo limite de 6,5 segundos excedido'
+        ? 'Tempo limite de 2,2 segundos excedido'
         : err?.message || 'Falha de conexão',
     };
   } finally {
@@ -603,7 +722,22 @@ export async function saveScannedProductToCatalog({
 } = {}) {
   const cleanBarcode = String(barcode || '').replace(/\D/g, '');
   const cleanName = String(name || '').trim();
-  if (!supabase || cleanBarcode.length < 8 || cleanName.length < 2) {
+  if (cleanBarcode.length < 8 || cleanName.length < 2) {
+    return false;
+  }
+
+  const resolvedCategory = category
+    ? normalizeCategoryName(category)
+    : normalizeCategoryName(inferCategorySmart(cleanName) || 'Outros');
+
+  // Always update Stage 0 instant local EAN cache immediately (works even offline)
+  setLocalEanCacheEntry(cleanBarcode, {
+    name: cleanName,
+    brand: String(brand || '').trim(),
+    category: resolvedCategory,
+  });
+
+  if (!supabase) {
     return false;
   }
   const numericPrice = Number(lastPrice);
@@ -611,7 +745,7 @@ export async function saveScannedProductToCatalog({
     barcode: cleanBarcode,
     name: cleanName,
     brand: String(brand || '').trim() || null,
-    category: category ? normalizeCategoryName(category) : null,
+    category: resolvedCategory,
     last_price:
       Number.isFinite(numericPrice) && numericPrice > 0 ? numericPrice : null,
     updated_at: new Date().toISOString(),
@@ -651,44 +785,57 @@ export async function identificarProdutoDaEtiqueta({
     sanitizedText: textoLimpo || '(vazio)',
   };
 
-  // 1. Check ultra-compact AsyncStorage LRU cache first (unless bypassCache is requested)
-  const cache = bypassCache ? {} : await readProductCache();
-  if (!bypassCache && eanCacheKey && cache[eanCacheKey]) {
-    const decoded = decodeCompactCacheEntry(cache[eanCacheKey], cleanBarcode);
-    if (decoded && !isValidApiProductName(decoded.nome)) {
-      // Remove entrada corrompida ou numérica do cache
-      await deleteCompactCacheEntry(eanCacheKey);
-    } else if (decoded) {
-      // Revalida automaticamente categorias antigas ('Outros' ou 'Hortifruti') usando o dicionário atualizado
-      let effectiveCategory = decoded.categoriaSugerida;
-      if (
-        effectiveCategory === 'Outros' ||
-        effectiveCategory === 'Hortifruti'
-      ) {
-        const revalidated = inferCategorySmart(decoded.nome);
-        if (revalidated) {
-          effectiveCategory = normalizeCategoryName(revalidated);
+  // 1. Stage 0 — Instant In-Memory EAN Cache (hydrated from AsyncStorage/localStorage)
+  if (!bypassCache && commercialBarcode) {
+    await ensureEanCacheHydrated();
+    const cachedEntry = inMemoryEanCache.get(cleanBarcode);
+    if (cachedEntry) {
+      if (!isValidApiProductName(cachedEntry.name)) {
+        inMemoryEanCache.delete(cleanBarcode);
+        persistInMemoryEanCache();
+        if (eanCacheKey) await deleteCompactCacheEntry(eanCacheKey);
+      } else {
+        let effectiveCategory = normalizeCategoryName(
+          cachedEntry.category || 'Outros'
+        );
+        if (
+          effectiveCategory === 'Outros' ||
+          effectiveCategory === 'Hortifruti'
+        ) {
+          const revalidated = inferCategorySmart(cachedEntry.name);
+          if (revalidated) {
+            effectiveCategory = normalizeCategoryName(revalidated);
+          }
         }
+        const durationMs = Date.now() - startedAtMs;
+        // Refresh LRU timestamp in background
+        setLocalEanCacheEntry(cleanBarcode, {
+          name: cachedEntry.name,
+          brand: cachedEntry.brand || '',
+          category: effectiveCategory,
+        });
+        await appendDiagnosticLog({
+          ...baseLog,
+          routeTaken: 'Stage 0: Cache Local (EAN)',
+          requestUrl: '',
+          httpStatus: 'Local',
+          durationMs,
+          apiResultSummary: `Cache Local: ${cachedEntry.name} (${effectiveCategory})`,
+          finalOrigin: 'cache',
+        });
+        return {
+          nome: cachedEntry.name,
+          marca: cachedEntry.brand || '',
+          quantidade: '',
+          categoriaSugerida: effectiveCategory,
+          codigoBarras: cleanBarcode,
+          imagemUrl: '',
+          origem: 'cache',
+          httpStatus: 'Local',
+          durationMs,
+          routeTaken: 'Stage 0: Cache Local (EAN)',
+        };
       }
-      decoded.categoriaSugerida = effectiveCategory;
-
-      const durationMs = Date.now() - startedAtMs;
-      writeCompactCacheEntry(eanCacheKey, decoded.nome, effectiveCategory);
-      await appendDiagnosticLog({
-        ...baseLog,
-        routeTaken: 'Cache Hit (EAN)',
-        requestUrl: '',
-        httpStatus: 'Local',
-        durationMs,
-        apiResultSummary: `Cache: ${decoded.nome} (${effectiveCategory})`,
-        finalOrigin: 'cache',
-      });
-      return {
-        ...decoded,
-        httpStatus: 'Local',
-        durationMs,
-        routeTaken: 'Cache Hit (EAN)',
-      };
     }
   }
 
@@ -727,6 +874,11 @@ export async function identificarProdutoDaEtiqueta({
           }
         })();
 
+        setLocalEanCacheEntry(cleanBarcode, {
+          name: dbProduct.name,
+          brand: dbProduct.brand || '',
+          category: resolvedCat,
+        });
         await writeCompactCacheEntry(eanCacheKey, dbProduct.name, resolvedCat);
         await appendDiagnosticLog({
           ...baseLog,
@@ -759,7 +911,7 @@ export async function identificarProdutoDaEtiqueta({
     }
   }
 
-  // 3. Stage 2 — External Commercial Barcode API (GS1 Brasil 789/790 ou EAN-8, timeout 6.5s + 1 retry rápido em 5xx/rede + fallback Open Products Facts em 404)
+  // 3. Stage 2 — External Commercial Barcode API (GS1 Brasil 789/790 ou EAN-8, timeout estrito 2.2s, fallback Open Products Facts exclusivamente em HTTP 404)
   if (commercialBarcode) {
     const offFields =
       'product_name,product_name_pt,generic_name_pt,brands,categories_tags,quantity';
@@ -767,32 +919,22 @@ export async function identificarProdutoDaEtiqueta({
     lastRoute = 'Fluxo 1: Open Food Facts v2';
     lastUrl = url;
 
-    let res = await fetchJsonWithTimeout(url, FETCH_TIMEOUT_MS);
-    const isTransientFailure =
-      !res.ok &&
-      (res.status === 'Erro de Rede' ||
-        String(res.status).startsWith('Timeout') ||
-        (typeof res.status === 'number' && res.status >= 500));
-    if (isTransientFailure) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      res = await fetchJsonWithTimeout(url, FETCH_TIMEOUT_MS);
-    }
+    const res = await fetchJsonWithTimeout(url, FETCH_TIMEOUT_MS);
     lastStatus = res.status;
 
     let activeRes = res;
     let activeUrl = url;
     let activeRoute = lastRoute;
 
-    // Fallback secundário gratuito (Open Products Facts) quando OFF retorna 404 ou status != 1 (itens não-alimentícios como filtros, limpeza, higiene)
-    const offNotFound =
-      res.status === 404 || (res.ok && res.data?.status !== 1);
-    if (offNotFound) {
+    // Fallback secundário gratuito (Open Products Facts) EXCLUSIVAMENTE em HTTP 404 rápido.
+    // Em caso de Timeout (AbortError) ou Erro de Rede, encerra imediatamente para retornar o OCR local sem encadear nova chamada externa.
+    if (res.status === 404) {
       const opfUrl = `https://world.openproductsfacts.org/api/v2/product/${cleanBarcode}.json?fields=${offFields}`;
       const opfRes = await fetchJsonWithTimeout(opfUrl, FETCH_TIMEOUT_MS);
       activeRes = opfRes;
       activeUrl = opfUrl;
       activeRoute = 'Fluxo 1b: Open Products Facts (Fallback 404)';
-      lastRoute = `OFF ${res.status} -> ${activeRoute}`;
+      lastRoute = `OFF 404 -> ${activeRoute}`;
       lastUrl = opfUrl;
       lastStatus = opfRes.status;
     }
@@ -816,6 +958,11 @@ export async function identificarProdutoDaEtiqueta({
           normalized.marca,
           normalized.quantidade
         );
+        setLocalEanCacheEntry(cleanBarcode, {
+          name: display,
+          brand: normalized.marca,
+          category: normalized.categoriaSugerida,
+        });
         await writeCompactCacheEntry(
           eanCacheKey,
           display,

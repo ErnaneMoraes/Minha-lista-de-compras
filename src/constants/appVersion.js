@@ -1,11 +1,21 @@
-export const APP_VERSION = '1.4.2';
-export const APP_BUILD_TAG = '2026.12.02-eas-apk-supabase-sync-config';
+export const APP_VERSION = '1.4.3';
+export const APP_BUILD_TAG = '2026.12.02-scanner-fast-timeout-and-local-ean-cache';
 
 /**
  * Histórico de atualizações (mais recente no topo).
- * Para futuras versões (1.4.3, 1.5.0, etc.), basta adicionar uma nova entrada no início do array.
+ * Para futuras versões (1.4.4, 1.5.0, etc.), basta adicionar uma nova entrada no início do array.
  */
 export const APP_CHANGELOG = [
+  {
+    version: '1.4.3',
+    date: '02/12/2026',
+    title: 'Leitura de Código de Barras Muito Mais Rápida no Mercado',
+    highlights: [
+      'Leitura de código de barras muito mais rápida no mercado: a busca do produto e a leitura do preço pela foto agora acontecem ao mesmo tempo.',
+      'Eliminados travamentos quando a internet está lenta ou a consulta externa demora para responder.',
+      'Memória inteligente no aparelho: produtos já lidos antes são reconhecidos quase instantaneamente, sem precisar consultar a internet novamente.',
+    ],
+  },
   {
     version: '1.4.2',
     date: '02/12/2026',
